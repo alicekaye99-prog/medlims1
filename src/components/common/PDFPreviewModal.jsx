@@ -2,17 +2,14 @@ import React from "react";
 import { C } from "../../utils/helpers.jsx";
 import { Icon } from "./Icons.jsx";
 
-export function PDFPreviewModal({ pdfDataUri, pdfBlobUrl, filename = "Report.pdf", onPrint, onClose }) {
+export function PDFPreviewModal({ pdfDataUri, pdfBlobUrl, filename = "Report.pdf", onClose }) {
   if (!pdfDataUri && !pdfBlobUrl) return null;
 
   return (
     <div
       style={{
         position: "fixed",
-        top: 0,
-        left: 0,
-        right: 0,
-        bottom: 0,
+        inset: 0,
         backgroundColor: "rgba(15, 23, 42, 0.8)",
         backdropFilter: "blur(4px)",
         display: "flex",
@@ -21,6 +18,7 @@ export function PDFPreviewModal({ pdfDataUri, pdfBlobUrl, filename = "Report.pdf
         justifyContent: "center",
         zIndex: 2000,
         padding: 16,
+        willChange: "transform, opacity",
       }}
       onClick={onClose}
     >
@@ -56,28 +54,6 @@ export function PDFPreviewModal({ pdfDataUri, pdfBlobUrl, filename = "Report.pdf
           </div>
 
           <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
-            {onPrint && (
-              <button
-                onClick={onPrint}
-                style={{
-                  height: 34,
-                  padding: "0 18px",
-                  borderRadius: 8,
-                  background: C.accent,
-                  color: "#fff",
-                  border: "none",
-                  fontWeight: 600,
-                  fontSize: 13,
-                  cursor: "pointer",
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                }}
-              >
-                <Icon name="reports" size={16} color="#fff" />
-                Print PDF
-              </button>
-            )}
             <button
               onClick={onClose}
               style={{
@@ -93,6 +69,7 @@ export function PDFPreviewModal({ pdfDataUri, pdfBlobUrl, filename = "Report.pdf
                 alignItems: "center",
                 justifyContent: "center",
               }}
+              title="Close Preview"
             >
               ✕
             </button>

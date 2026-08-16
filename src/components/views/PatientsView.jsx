@@ -75,7 +75,7 @@ export function PatientsView({ data = [], onSave }) {
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 16, color: C.text }}>Patient Directory</div>
-            <div style={{ fontSize: 11.5, color: C.muted }}>Manage master patient demographics, auto-slash MM/DD/YYYY DOB, and age values</div>
+            <div style={{ fontSize: 11.5, color: C.muted }}>Manage master patient demographics, inline MM/DD/YYYY DOB guide mask, and age values</div>
           </div>
         </div>
 
@@ -180,6 +180,125 @@ export function PatientsView({ data = [], onSave }) {
   );
 }
 
+// Custom Inline Masked DOB Component: Keeps slashes & untyped template letters MM/DD/YYYY visible inside box
+function MaskedDobInput({ value, onChange, onIsoChange }) {
+  const mask = "MM/DD/YYYY";
+  
+  const digits = useMemo(() => {
+    return String(value || "").replace(/\D/g, "").slice(0, 8);
+  }, [value]);
+
+  const displayChars = useMemo(() => {
+    let digitIdx = 0;
+    const chars = [];
+
+    for (let i = 0; i < mask.length; i++) {
+      if (mask[i] === "/") {
+        chars.push({ char: "/", isTyped: digitIdx > 0, isSlash: true });
+      } else {
+        if (digitIdx < digits.length) {
+          chars.push({ char: digits[digitIdx], isTyped: true, isSlash: false });
+          digitIdx++;
+        } else {
+          chars.push({ char: mask[i], isTyped: false, isSlash: false });
+        }
+      }
+    }
+    return chars;
+  }, [digits]);
+
+  const updateValue = (newDigits) => {
+    let formatted = "";
+    if (newDigits.length <= 2) {
+      formatted = newDigits;
+    } else if (newDigits.length <= 4) {
+      formatted = `${newDigits.slice(0, 2)}/${newDigits.slice(2)}`;
+    } else {
+      formatted = `${newDigits.slice(0, 2)}/${newDigits.slice(2, 4)}/${newDigits.slice(4)}`;
+    }
+
+    onChange(formatted);
+
+    if (newDigits.length === 8) {
+      const mm = parseInt(newDigits.slice(0, 2), 10);
+      const dd = parseInt(newDigits.slice(2, 4), 10);
+      const yyyy = parseInt(newDigits.slice(4, 8), 10);
+
+      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && yyyy >= 1900 && yyyy <= 2099) {
+        const iso = `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
+        if (onIsoChange) onIsoChange(iso);
+      }
+    }
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Backspace") {
+      e.preventDefault();
+      if (digits.length > 0) {
+        updateValue(digits.slice(0, -1));
+      }
+    }
+  };
+
+  const handleChange = (e) => {
+    const raw = e.target.value;
+    const newDigits = raw.replace(/\D/g, "").slice(0, 8);
+    updateValue(newDigits);
+  };
+
+  return (
+    <div style={{ position: "relative", width: "100%" }}>
+      {/* Background Mask Template Overlay */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          padding: "0 12px",
+          display: "flex",
+          alignItems: "center",
+          fontSize: 13,
+          fontWeight: 700,
+          fontFamily: "monospace",
+          letterSpacing: "1px",
+          pointerEvents: "none",
+          zIndex: 1,
+        }}
+      >
+        {displayChars.map((item, idx) => (
+          <span
+            key={idx}
+            style={{
+              color: item.isTyped ? "transparent" : "#94a3b8",
+              opacity: item.isTyped ? 0 : 0.45,
+            }}
+          >
+            {item.char}
+          </span>
+        ))}
+      </div>
+
+      {/* Foreground Typed Input */}
+      <input
+        type="text"
+        value={value}
+        onChange={handleChange}
+        onKeyDown={handleKeyDown}
+        placeholder=""
+        maxLength={10}
+        style={inp({
+          width: "100%",
+          fontWeight: 700,
+          fontFamily: "monospace",
+          letterSpacing: "1px",
+          background: "transparent",
+          position: "relative",
+          zIndex: 2,
+        })}
+      />
+    </div>
+  );
+}
+
 function PatientFormModal({ patient, totalCount = 0, onSave, onClose }) {
   const [name, setName] = useState(patient ? patient.name || "" : "");
 
@@ -200,39 +319,18 @@ function PatientFormModal({ patient, totalCount = 0, onSave, onClose }) {
   };
 
   const [dobText, setDobText] = useState(patient ? formatInitialDob(patient.dob) : "");
+  const [isoDob, setIsoDob] = useState(patient ? patient.dob || "" : "");
   const [age, setAge] = useState(patient ? patient.age || calcAge(patient.dob) : "");
   const [gender, setGender] = useState(patient ? patient.gender || "Male" : "Male");
   const [phone, setPhone] = useState(patient ? patient.phone || "" : "");
   const [address, setAddress] = useState(patient ? patient.address || "" : "");
   const [notes, setNotes] = useState(patient ? patient.notes || "" : "");
 
-  const handleDobTextChange = (e) => {
-    const rawVal = e.target.value;
-    const digits = rawVal.replace(/\D/g, "").slice(0, 8);
-    
-    let formatted = "";
-    if (digits.length <= 2) {
-      formatted = digits;
-    } else if (digits.length <= 4) {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(2)}`;
-    } else {
-      formatted = `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`;
-    }
-
-    setDobText(formatted);
-
-    if (digits.length === 8) {
-      const mm = parseInt(digits.slice(0, 2), 10);
-      const dd = parseInt(digits.slice(2, 4), 10);
-      const yyyy = parseInt(digits.slice(4, 8), 10);
-
-      if (mm >= 1 && mm <= 12 && dd >= 1 && dd <= 31 && yyyy >= 1900 && yyyy <= 2099) {
-        const isoDob = `${yyyy}-${String(mm).padStart(2, "0")}-${String(dd).padStart(2, "0")}`;
-        const calculatedAge = calcAge(isoDob);
-        if (calculatedAge && calculatedAge !== "—") {
-          setAge(calculatedAge);
-        }
-      }
+  const handleIsoDobComputed = (computedIso) => {
+    setIsoDob(computedIso);
+    const computedAge = calcAge(computedIso);
+    if (computedAge && computedAge !== "—") {
+      setAge(computedAge);
     }
   };
 
@@ -243,7 +341,7 @@ function PatientFormModal({ patient, totalCount = 0, onSave, onClose }) {
       return;
     }
 
-    let dbDob = dobText;
+    let dbDob = isoDob || dobText;
     const parts = dobText.split("/");
     if (parts.length === 3 && parts[2].length === 4) {
       dbDob = `${parts[2]}-${String(parts[0]).padStart(2, "0")}-${String(parts[1]).padStart(2, "0")}`;
@@ -266,7 +364,7 @@ function PatientFormModal({ patient, totalCount = 0, onSave, onClose }) {
 
   return (
     <div style={{ position: "fixed", top: 0, left: 0, right: 0, bottom: 0, background: "rgba(15,23,42,0.6)", backdropFilter: "blur(4px)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 16 }} onClick={onClose}>
-      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 540 }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: "100%", maxWidth: 560 }}>
         <Card style={{ overflow: "hidden" }}>
           <div style={{ padding: "16px 20px", background: C.primary, color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
             <span style={{ fontWeight: 700, fontSize: 15 }}>{patient ? "Edit Patient Record" : "Register New Patient"}</span>
@@ -284,15 +382,12 @@ function PatientFormModal({ patient, totalCount = 0, onSave, onClose }) {
               </Field>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr 0.8fr", gap: 12 }}>
               <Field label="Date of Birth (MM/DD/YYYY)">
-                <input
-                  type="text"
+                <MaskedDobInput
                   value={dobText}
-                  onChange={handleDobTextChange}
-                  placeholder="MM/DD/YYYY"
-                  maxLength={10}
-                  style={inp({ width: "100%", fontWeight: 600 })}
+                  onChange={setDobText}
+                  onIsoChange={handleIsoDobComputed}
                 />
               </Field>
 

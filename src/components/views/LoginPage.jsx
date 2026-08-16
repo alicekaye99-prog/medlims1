@@ -1,6 +1,5 @@
-import React, { useState } from "react";
+﻿import React, { useState } from "react";
 import { C, Btn, inp, Field, Card } from "../../utils/helpers.jsx";
-import { Icon } from "../common/Icons.jsx";
 
 export function LoginPage({ accounts = [], onLogin, hospital = {} }) {
   const [username, setUsername] = useState("");
@@ -39,9 +38,8 @@ export function LoginPage({ accounts = [], onLogin, hospital = {} }) {
     <div style={{ minHeight: "100vh", background: C.primary, display: "flex", alignItems: "center", justifyContent: "center", padding: 20, fontFamily: "'Inter', system-ui, sans-serif", position: "relative" }}>
       <Card style={{ width: "100%", maxWidth: 420, padding: 32, boxShadow: "0 20px 25px -5px rgba(0,0,0,0.3)", transform: shaking ? "translateX(-6px)" : "none", transition: "transform 0.1s ease" }}>
         <div style={{ textAlign: "center", marginBottom: 24 }}>
-          {/* Custom B-Cross Logo Display */}
-          <div style={{ width: 68, height: 68, borderRadius: 16, background: "#ffffff", border: `1px solid ${C.border}`, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 6, marginBottom: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.08)" }}>
-            <img src={hospital.logoUri || "/icons/icon.png"} alt="MedLIMS Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+          <div style={{ width: 68, height: 68, borderRadius: 16, background: "#ffffff", border: `1px solid ${C.border}`, display: "inline-flex", alignItems: "center", justifyContent: "center", padding: 6, marginBottom: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.08)", overflow: "hidden" }}>
+            <img src={hospital.logoUri || "/icons/icon.png"} alt="MedLIMS Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} onError={(e) => { e.target.src = "/icons/icon.png"; }} />
           </div>
           <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 4px 0" }}>{hospital.name || "MedLIMS"}</h2>
           <p style={{ fontSize: 12, color: C.muted, margin: 0, textTransform: "uppercase", letterSpacing: "1px", fontWeight: 600 }}>
@@ -84,10 +82,6 @@ export function LoginPage({ accounts = [], onLogin, hospital = {} }) {
             Sign In
           </button>
         </form>
-
-        <div style={{ marginTop: 24, paddingTop: 16, borderTop: `1px solid ${C.border}`, textAlign: "center", fontSize: 11, color: C.faint }}>
-          Default Admin Credentials: <strong>admin</strong> / <strong>admin123</strong>
-        </div>
       </Card>
     </div>
   );

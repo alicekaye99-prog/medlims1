@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from "react";
+﻿import React, { useState, useEffect } from "react";
 import { C, Btn, inp, Field, Card, CardHead } from "../../utils/helpers.jsx";
 import { Icon } from "../common/Icons.jsx";
 
-export function HospitalView({ data = {}, onSave }) {
+export function HospitalView({ data = {}, onSave, onShowDialog }) {
   const [name, setName] = useState(data.name || "");
   const [address, setAddress] = useState(data.address || "");
   const [phone, setPhone] = useState(data.phone || "");
@@ -49,6 +49,15 @@ export function HospitalView({ data = {}, onSave }) {
 
   const handleSubmit = (e) => {
     e.preventDefault();
+    if (!name.trim()) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Name Required", message: "Please enter your hospital or facility name." });
+      } else {
+        alert("Please enter your facility name.");
+      }
+      return;
+    }
+
     onSave({
       ...data,
       name: name.trim(),
@@ -57,6 +66,7 @@ export function HospitalView({ data = {}, onSave }) {
       email: email.trim(),
       logoUri,
       showLogoInPDF,
+      setupDone: true
     });
     setSaved(true);
     setTimeout(() => setSaved(false), 3000);
@@ -80,7 +90,7 @@ export function HospitalView({ data = {}, onSave }) {
         <CardHead title="Facility Demographics & Report Header" sub="This information appears at the top of generated test PDFs" icon={<Icon name="hospital" size={18} color={C.accent} />} />
         <form onSubmit={handleSubmit} style={{ padding: 24, display: "flex", flexDirection: "column", gap: 16 }}>
           <Field label="Hospital / Facility Name *">
-            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. St. Jude General Hospital & Laboratory" style={inp({ width: "100%", fontWeight: 600, fontSize: 14 })} required />
+            <input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. City General Hospital & Laboratory" style={inp({ width: "100%", fontWeight: 600, fontSize: 14 })} required />
           </Field>
 
           <Field label="Complete Facility Address">
@@ -102,7 +112,7 @@ export function HospitalView({ data = {}, onSave }) {
 
             <div style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
               {logoUri ? (
-                <img src={logoUri} alt="Facility Logo" style={{ width: 72, height: 72, objectFit: "contain", border: `1px solid ${C.border}`, borderRadius: 8, background: "#fff", padding: 4 }} />
+                <img src={logoUri} alt="Facility Logo" style={{ width: 72, height: 72, objectFit: "contain", border: `1px solid ${C.border}`, borderRadius: 8, background: "#fff", padding: 4 }} onError={(e) => { e.target.src = "/icons/icon.png"; }} />
               ) : (
                 <div style={{ width: 72, height: 72, border: `2px dashed ${C.faint}`, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: C.muted, fontSize: 11 }}>
                   No Logo

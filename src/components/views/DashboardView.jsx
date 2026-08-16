@@ -1,9 +1,8 @@
-import React, { useState, useMemo, useRef, useEffect } from "react";
-import { C, Btn, inp, Card, CardHead, fmtDate, toInputDate, calcAge } from "../../utils/helpers.jsx";
+﻿import React, { useState, useMemo, useRef, useEffect } from "react";
+import { C, Btn, inp, Card, CardHead, fmtDate, toInputDate, calcAge, uid } from "../../utils/helpers.jsx";
 import { Icon } from "../common/Icons.jsx";
 import { SECTIONS } from "../../constants/data.js";
 
-// Custom Module SVG Icons
 function ModuleSVG({ id, size = 22 }) {
   const props = { width: size, height: size, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: "2", strokeLinecap: "round", strokeLinejoin: "round" };
   switch (id) {
@@ -14,7 +13,7 @@ function ModuleSVG({ id, size = 22 }) {
     case "urinalysis":
       return <svg {...props}><path d="M14.5 2v17.5a2.5 2.5 0 0 1-5 0V2"/><line x1="8.5" y1="2" x2="15.5" y2="2"/><path d="M9.5 12h5"/></svg>;
     case "serology":
-      return <svg {...props}><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="5" r="2"/><circle cx="12" cy="20" r="2"/><line x1="12" y1="15" x2="12" y2="18"/><line x1="9.8" y1="9.8" x2="6.5" y2="6.5"/><line x1="14.2" y1="9.8" x2="17.5" y2="6.5"/></svg>;
+      return <svg {...props}><circle cx="12" cy="12" r="3"/><circle cx="19" cy="5" r="2"/><circle cx="5" cy="5" r="2"/><circle cx="12" cy="20" r="2"/><line x1="12" y1="15" x2="12" y2="18"/><line x1="9.8" y1="9.8" x2="6.5" y2="6.5"/></svg>;
     case "bloodtyping":
       return <svg {...props}><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/></svg>;
     case "fecalysis":
@@ -28,7 +27,6 @@ function ModuleSVG({ id, size = 22 }) {
   }
 }
 
-// Module Color Styling
 const MODULE_THEMES = {
   hematology: { accent: "#dc2626", bg: "#fef2f2" },
   bloodchem: { accent: "#7c3aed", bg: "#f5f3ff" },
@@ -41,10 +39,9 @@ const MODULE_THEMES = {
   othertests: { accent: "#475569", bg: "#f8fafc" }
 };
 
-export function DashboardView({ results = [], patients = [], drafts = [], sections = [], onNav, onPrint, onBatchPrint, onResumeDraft }) {
+export function DashboardView({ results = [], patients = [], drafts = [], sections = [], onNav, onPrint, onBatchPrint, onResumeDraft, onShowDialog }) {
   const today = toInputDate();
 
-  // Fast O(1) Patient Lookup Map
   const patientMap = useMemo(() => {
     const map = new Map();
     patients.forEach((p) => map.set(p.id, p));
@@ -58,7 +55,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     return d === today || ca === today;
   };
 
-  // Metrics
   const patientsToday = useMemo(() => {
     return patients.filter((p) => isToday(p)).length;
   }, [patients, today]);
@@ -67,7 +63,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     return results.filter((r) => isToday(r)).length;
   }, [results, today]);
 
-  // Today's Abnormal Flags Grouped by Exam Submission Record
   const flagsGroupedByRecord = useMemo(() => {
     const list = [];
     results.filter((r) => isToday(r)).forEach((r) => {
@@ -77,8 +72,8 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
         list.push({
           recordId: r.id || uid(),
           resultNo: r.resultNo || (r.id ? r.id.slice(0, 8) : "RES-000"),
-          patientName: p ? p.name : "Test Patient",
-          patientMrn: p ? (p.mrn || p.pid || "MRN-000") : "MRN-000",
+          patientName: p ? p.name : (r.patientName || "Patient"),
+          patientMrn: p ? (p.mrn || p.pid || "MRN-000") : (r.patientMrn || "MRN-000"),
           sectionLabel: r.sectionLabel || r.section || "Laboratory",
           sectionId: r.section,
           date: r.date,
@@ -97,30 +92,27 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
   }, [results, today, patientMap]);
 
   const totalFlaggedCount = useMemo(() => {
-    return flagsGroupedByRecord.reduce((sum, item) => sum + item.lines.length, 0);
+    return flagsGroupedByRecord.reduce((sum, item) => sum + (item.lines || []).length, 0);
   }, [flagsGroupedByRecord]);
 
-  // Quicksearch states
   const [qsQuery, setQsQuery] = useState("");
   const [debouncedQsQuery, setDebouncedQsQuery] = useState("");
   const [showDropdown, setShowDropdown] = useState(false);
   const dropdownRef = useRef(null);
   
-  // Selected Patient for Lookup Modal
   const [modalPatient, setModalPatient] = useState(null);
-
-  // Modals state
-  const [activeModal, setActiveSecModal] = useState(null); // 'flags' | 'drafts' | 'quicksearch'
+  const [activeModal, setActiveSecModal] = useState(null);
   const [flagSortBy, setFlagSortBy] = useState("time");
   const [modalChecked, setModalChecked] = useState({});
 
-  // Modal Paginations (30 per page)
   const [flagPage, setFlagPage] = useState(1);
   const [qsPage, setQsPage] = useState(1);
   const [draftPage, setDraftPage] = useState(1);
-  const MODAL_PER_PAGE = 30;
 
-  // Debounce quicksearch
+  // Optimized per-page counts to prevent DOM layout thrashing and white screens
+  const FLAG_MODAL_PER_PAGE = 10;
+  const MODAL_PER_PAGE = 20;
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedQsQuery(qsQuery);
@@ -128,7 +120,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     return () => clearTimeout(timer);
   }, [qsQuery]);
 
-  // Close dropdown on outside click
   useEffect(() => {
     const handleClickOutside = (e) => {
       if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
@@ -139,7 +130,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Matching patients for live dropdown
   const matchingPatients = useMemo(() => {
     const term = debouncedQsQuery.toLowerCase().trim();
     if (!term) return [];
@@ -185,7 +175,14 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
 
   const handleBatchPrintFromModal = () => {
     const selectedIds = Object.keys(modalChecked).filter((k) => modalChecked[k]);
-    if (selectedIds.length === 0) return alert("Please select at least one record using the checkboxes.");
+    if (selectedIds.length === 0) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Selection Required", message: "Please select at least one record using the checkboxes." });
+      } else {
+        alert("Please select at least one record using the checkboxes.");
+      }
+      return;
+    }
 
     const itemsToPrint = results.filter((r) => selectedIds.includes(r.id));
     if (onBatchPrint) onBatchPrint(itemsToPrint);
@@ -193,7 +190,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     setModalChecked({});
   };
 
-  // Sort & Paginate Flags by Exam Record
   const sortedFlagRecords = useMemo(() => {
     return [...flagsGroupedByRecord].sort((a, b) => {
       if (flagSortBy === "name") return (a.patientName || "").localeCompare(b.patientName || "");
@@ -202,12 +198,11 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
     });
   }, [flagsGroupedByRecord, flagSortBy]);
 
-  const totalFlagPages = Math.max(1, Math.ceil(sortedFlagRecords.length / MODAL_PER_PAGE));
+  const totalFlagPages = Math.max(1, Math.ceil(sortedFlagRecords.length / FLAG_MODAL_PER_PAGE));
   const paginatedFlagRecords = useMemo(() => {
-    return sortedFlagRecords.slice((flagPage - 1) * MODAL_PER_PAGE, flagPage * MODAL_PER_PAGE);
+    return sortedFlagRecords.slice((flagPage - 1) * FLAG_MODAL_PER_PAGE, flagPage * FLAG_MODAL_PER_PAGE);
   }, [sortedFlagRecords, flagPage]);
 
-  // Paginate Drafts
   const totalDraftPages = Math.max(1, Math.ceil(drafts.length / MODAL_PER_PAGE));
   const paginatedDrafts = useMemo(() => {
     return drafts.slice((draftPage - 1) * MODAL_PER_PAGE, draftPage * MODAL_PER_PAGE);
@@ -216,7 +211,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       
-      {/* 1. Prominent Quicksearch Bar with Live Dropdown */}
+      {/* 1. Quicksearch Bar */}
       <Card style={{ padding: "12px 18px", display: "flex", alignItems: "center", gap: 14, position: "relative" }}>
         <div style={{ position: "relative", flex: 1, display: "flex", alignItems: "center" }} ref={dropdownRef}>
           <div style={{ position: "absolute", left: 12, color: C.muted, display: "flex", alignItems: "center" }}>
@@ -235,11 +230,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
             placeholder="Search patient by name or ID (e.g. 'Juan Dela Cruz' or 'PT-00001')..."
             style={inp({ width: "100%", height: 40, paddingLeft: 38, paddingRight: 80, fontSize: 13.5, background: "#f8fafc", fontWeight: 500 })}
           />
-          <span style={{ position: "absolute", right: 12, background: C.border, color: C.muted, fontSize: 10, fontWeight: 700, padding: "2px 6px", borderRadius: 4, fontFamily: "monospace" }}>
-            Ctrl + K
-          </span>
 
-          {/* Live Search Dropdown Panel */}
           {showDropdown && qsQuery.trim() && (
             <div style={{ position: "absolute", top: "100%", left: 0, right: 0, marginTop: 6, background: "#fff", borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 12px 30px rgba(0,0,0,0.15)", zIndex: 1500, overflow: "hidden", display: "flex", flexDirection: "column" }}>
               <div style={{ padding: "8px 12px", background: C.surface, borderBottom: `1px solid ${C.border}`, fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase" }}>
@@ -286,10 +277,8 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
         </span>
       </Card>
 
-      {/* 2. Top Stat Cards (4 Horizontal Equal Width Grid) */}
+      {/* 2. Stat Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16 }}>
-        
-        {/* Card 1: Patients Added Today */}
         <Card style={{ padding: 16, borderTop: `4px solid ${C.accent}`, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -303,7 +292,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
           <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>{patients.length} total registered</div>
         </Card>
 
-        {/* Card 2: Tests Recorded Today */}
         <Card style={{ padding: 16, borderTop: `4px solid #0d9488`, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -317,7 +305,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
           <div style={{ fontSize: 11, color: C.muted, marginTop: 8 }}>{results.length} total records</div>
         </Card>
 
-        {/* Card 3: Flags Today (Clickable) */}
         <Card
           onClick={(e) => {
             e.preventDefault();
@@ -332,11 +319,8 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
             flexDirection: "column",
             justifyContent: "space-between",
             cursor: "pointer",
-            userSelect: "none",
-            transition: "transform 0.15s ease, box-shadow 0.15s ease"
+            userSelect: "none"
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 8px 20px rgba(220, 38, 38, 0.15)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 1px 3px rgba(15,23,42,0.05)"; }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -363,7 +347,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
           </div>
         </Card>
 
-        {/* Card 4: Drafts (Clickable) */}
         <Card
           onClick={(e) => {
             e.preventDefault();
@@ -377,11 +360,8 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
             flexDirection: "column",
             justifyContent: "space-between",
             cursor: "pointer",
-            userSelect: "none",
-            transition: "transform 0.15s ease, box-shadow 0.15s ease"
+            userSelect: "none"
           }}
-          onMouseEnter={(e) => { e.currentTarget.style.transform = "translateY(-2px)"; e.currentTarget.style.boxShadow = "0 8px 20px rgba(71, 85, 105, 0.15)"; }}
-          onMouseLeave={(e) => { e.currentTarget.style.transform = "none"; e.currentTarget.style.boxShadow = "0 1px 3px rgba(15,23,42,0.05)"; }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.05em" }}>
@@ -407,10 +387,9 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
             </button>
           </div>
         </Card>
-
       </div>
 
-      {/* 3. Laboratory Entry Modules Grid (9 Distinct Cards) */}
+      {/* 3. Laboratory Entry Modules Grid */}
       <Card style={{ padding: 20 }}>
         <CardHead title="Laboratory Entry Modules" sub="Select a module to enter test results or manage active entries" icon={<Icon name="dashboard" size={18} color={C.accent} />} />
         
@@ -434,20 +413,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
                   display: "flex",
                   alignItems: "center",
                   gap: 14,
-                  transition: "all 0.18s ease",
-                  boxShadow: "0 1px 2px rgba(0,0,0,0.02)"
-                }}
-                onMouseEnter={(e) => {
-                  e.currentTarget.style.borderColor = theme.accent;
-                  e.currentTarget.style.opacity = "1";
-                  e.currentTarget.style.transform = "translateY(-2px)";
-                  e.currentTarget.style.boxShadow = "0 6px 16px rgba(0,0,0,0.08)";
-                }}
-                onMouseLeave={(e) => {
-                  e.currentTarget.style.borderColor = isZero ? C.border : theme.accent + "50";
-                  e.currentTarget.style.opacity = isZero ? "0.75" : "1";
-                  e.currentTarget.style.transform = "none";
-                  e.currentTarget.style.boxShadow = "0 1px 2px rgba(0,0,0,0.02)";
+                  transition: "all 0.18s ease"
                 }}
               >
                 <div style={{ width: 44, height: 44, borderRadius: 10, background: theme.bg, color: theme.accent, display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
@@ -470,9 +436,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
         </div>
       </Card>
 
-      {/* 4. MODALS */}
-
-      {/* Modal A: Flags Today Detail (Grouped Card Layout) */}
+      {/* Flags Modal (Optimized rendering container prevents white screen freeze) */}
       {activeModal === "flags" && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", backdropFilter: "blur(4px)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setActiveSecModal(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: "#ffffff", borderRadius: 14, width: "100%", maxWidth: 880, maxHeight: "85vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 25px 50px rgba(0,0,0,0.3)" }}>
@@ -488,7 +452,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
               <span style={{ fontSize: 12, color: "#64748b" }}>Grouped by patient exam record. Select checkboxes to batch print reports.</span>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ fontSize: 11, fontWeight: 700, color: "#64748b" }}>SORT BY:</span>
-                <select value={flagSortBy} onChange={(e) => setFlagSortBy(e.target.value)} style={inp({ height: 30, fontSize: 11.5 })}>
+                <select value={flagSortBy} onChange={(e) => { setFlagSortBy(e.target.value); setFlagPage(1); }} style={inp({ height: 30, fontSize: 11.5 })}>
                   <option value="time">Time Recorded</option>
                   <option value="name">Patient Name</option>
                   <option value="module">Module</option>
@@ -496,13 +460,12 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
               </div>
             </div>
 
-            <div style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 12, minHeight: 200 }}>
+            <div style={{ flex: 1, overflowY: "auto", padding: 16, display: "flex", flexDirection: "column", gap: 12, minHeight: 200, contain: "content" }}>
               {paginatedFlagRecords.length === 0 ? (
                 <div style={{ padding: 40, textAlign: "center", color: "#64748b", fontSize: 13 }}>No abnormal flags recorded today.</div>
               ) : (
                 paginatedFlagRecords.map((record, rIdx) => (
-                  <div key={record.recordId || rIdx} style={{ border: "1px solid #cbd5e1", borderRadius: 8, overflow: "hidden", background: "#ffffff", boxShadow: "0 1px 3px rgba(0,0,0,0.05)", display: "flex", flexDirection: "column" }}>
-                    {/* Record Header */}
+                  <div key={record.recordId || rIdx} style={{ border: "1px solid #cbd5e1", borderRadius: 8, overflow: "hidden", background: "#ffffff", boxShadow: "0 1px 3px rgba(0,0,0,0.05)", display: "flex", flexDirection: "column", flexShrink: 0 }}>
                     <div style={{ padding: "10px 14px", background: "#f8fafc", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                         <input
@@ -545,7 +508,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
                       </button>
                     </div>
 
-                    {/* Indented Parameter Sub-Rows */}
                     <div style={{ padding: "4px 0", background: "#ffffff", display: "flex", flexDirection: "column" }}>
                       {(record.lines || []).map((line, lIdx) => (
                         <div
@@ -592,8 +554,8 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
               <div style={{ display: "flex", gap: 8 }}>
                 {totalFlagPages > 1 && (
                   <>
-                    <button disabled={flagPage <= 1} onClick={() => setFlagPage((p) => p - 1)} style={Btn("ghost", { height: 28, fontSize: 11 })}>‹ Prev</button>
-                    <button disabled={flagPage >= totalFlagPages} onClick={() => setFlagPage((p) => p + 1)} style={Btn("ghost", { height: 28, fontSize: 11 })}>Next ›</button>
+                    <button disabled={flagPage <= 1} onClick={() => setFlagPage((p) => Math.max(1, p - 1))} style={Btn("ghost", { height: 28, fontSize: 11 })}>‹ Prev</button>
+                    <button disabled={flagPage >= totalFlagPages} onClick={() => setFlagPage((p) => Math.min(totalFlagPages, p + 1))} style={Btn("ghost", { height: 28, fontSize: 11 })}>Next ›</button>
                   </>
                 )}
                 <button onClick={handleBatchPrintFromModal} style={Btn("accent", { height: 32, fontSize: 12 })}>🖨 Batch Print Selected</button>
@@ -603,7 +565,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
         </div>
       )}
 
-      {/* Modal B: Drafts List */}
+      {/* Drafts Modal */}
       {activeModal === "drafts" && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", backdropFilter: "blur(4px)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setActiveSecModal(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, width: "100%", maxWidth: 820, maxHeight: "85vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 25px 50px rgba(0,0,0,0.3)" }}>
@@ -681,7 +643,7 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
         </div>
       )}
 
-      {/* Modal C: Quicksearch Results */}
+      {/* Quicksearch Modal */}
       {activeModal === "quicksearch" && (
         <div style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", backdropFilter: "blur(4px)", zIndex: 2000, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 }} onClick={() => setActiveSecModal(null)}>
           <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, width: "100%", maxWidth: 880, maxHeight: "85vh", display: "flex", flexDirection: "column", overflow: "hidden", boxShadow: "0 25px 50px rgba(0,0,0,0.3)" }}>
@@ -693,7 +655,6 @@ export function DashboardView({ results = [], patients = [], drafts = [], sectio
               <button onClick={() => setActiveSecModal(null)} style={{ background: "transparent", border: "none", color: "#fff", fontSize: 18, cursor: "pointer" }}>✕</button>
             </div>
 
-            {/* Header Patient Search Switcher */}
             <div style={{ padding: "12px 20px", background: C.surface, borderBottom: `1px solid ${C.border}`, display: "flex", gap: 12, alignItems: "center" }}>
               <span style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase" }}>SWITCH PATIENT:</span>
               <input

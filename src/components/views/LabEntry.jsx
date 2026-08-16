@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo, useRef } from "react";
+﻿import React, { useState, useEffect, useMemo, useRef } from "react";
 import { C, Btn, inp, Field, Card, CardHead, uid, toInputDate, calcAge, fmtDate, getFlag } from "../../utils/helpers.jsx";
 import { Icon } from "../common/Icons.jsx";
 import { SECTIONS } from "../../constants/data.js";
@@ -19,16 +19,27 @@ export function LabEntry({
   preDraft,
   onSaveDraft,
   onDeleteDraft,
+  onShowDialog
 }) {
   const safeTests = tests || {};
   const secGroups = Array.isArray(safeTests[section]) ? safeTests[section] : [];
   const safePatients = Array.isArray(patients) ? patients : [];
   const safeStaff = Array.isArray(staff) ? staff : [];
 
-  const [patientId, setPatientId] = useState(preDraft?.patientId || prePatientId || "");
+  const [resetDone, setResetDone] = useState(false);
+  const [patientId, setPatientId] = useState(() => preDraft?.patientId || prePatientId || "");
   const [patientSearch, setPatientSearch] = useState("");
+  const [debouncedPatientSearch, setDebouncedPatientSearch] = useState("");
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const patientDropdownRef = useRef(null);
+
+  // Debounce search query for instant, lag-free typing performance
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedPatientSearch(patientSearch);
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [patientSearch]);
 
   const selectedPatient = safePatients.find((p) => p && p.id === patientId);
 
@@ -39,16 +50,24 @@ export function LabEntry({
   }, [safePatients]);
 
   const filteredPatients = useMemo(() => {
-    if (!patientSearch.trim()) return latest10Patients;
-    const term = patientSearch.toLowerCase();
-    return safePatients.filter(
-      (p) =>
-        p &&
-        ((p.name || "").toLowerCase().includes(term) ||
-          (p.mrn || p.pid || "").toLowerCase().includes(term) ||
-          (p.id || "").toLowerCase().includes(term))
-    );
-  }, [safePatients, latest10Patients, patientSearch]);
+    const term = debouncedPatientSearch.toLowerCase().trim();
+    if (!term) return latest10Patients;
+
+    const list = [];
+    for (let i = 0; i < safePatients.length; i++) {
+      const p = safePatients[i];
+      if (!p) continue;
+      const nameMatch = (p.name || "").toLowerCase().includes(term);
+      const pidMatch = (p.mrn || p.pid || "").toLowerCase().includes(term);
+      const idMatch = (p.id || "").toLowerCase().includes(term);
+
+      if (nameMatch || pidMatch || idMatch) {
+        list.push(p);
+        if (list.length >= 15) break; // Limit dropdown DOM nodes to 15 items for lightning speed
+      }
+    }
+    return list;
+  }, [safePatients, latest10Patients, debouncedPatientSearch]);
 
   const [physician, setPhysician] = useState(preDraft?.physician || "");
   const [pathologist, setPathologist] = useState(preDraft?.pathologist || "");
@@ -121,20 +140,10 @@ export function LabEntry({
   }, [section]);
 
   useEffect(() => {
-    if (prePatientId) setPatientId(prePatientId);
-  }, [prePatientId]);
-
-  useEffect(() => {
-    if (!preDraft && safeStaff.length > 0) {
-      const mt = safeStaff.find((s) => s && (s.role === "Medical Technologist" || s.role === "MedTech"));
-      if (mt) setMedtech(mt.name);
-      const path = safeStaff.find((s) => s && s.role === "Pathologist");
-      if (path) {
-        setPathologist(path.name);
-        setValidatedBy(path.name);
-      }
+    if (prePatientId && !resetDone) {
+      setPatientId(prePatientId);
     }
-  }, [safeStaff, preDraft]);
+  }, [prePatientId, resetDone]);
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -167,21 +176,6 @@ export function LabEntry({
     }
   };
 
-  const handleSetAllNegative = (grp) => {
-    const newT = { ...ticked };
-    const newV = { ...testValues };
-    (grp.tests || []).forEach((t) => {
-      newT[t.id] = true;
-      const hasNegOpt = t.options?.some((o) => String(o).toLowerCase() === "negative");
-      const normalIsNeg = String(t.normalText || "").toLowerCase() === "negative";
-      if (normalIsNeg || hasNegOpt || !t.options?.length) {
-        newV[t.id] = "Negative";
-      }
-    });
-    setTicked(newT);
-    setTestValues(newV);
-  };
-
   const handleAllNegativeUrinalysis = () => {
     const chemIds = ["uprot", "ugluc", "uketo", "ubld", "uleuk", "ubili", "unitrite", "uurobili"];
     setTestValues((prev) => {
@@ -189,19 +183,6 @@ export function LabEntry({
       chemIds.forEach((id) => (next[id] = "Negative"));
       return next;
     });
-  };
-
-  const handleNormalMicroUrinalysis = () => {
-    setTestValues((prev) => ({
-      ...prev,
-      uwbc: "0 - 2",
-      urbc: "0 - 1",
-      uep: "Few",
-      ubact: "None",
-      umucus: "None",
-      ucryst: "None",
-      ucasts: "None",
-    }));
   };
 
   const selectedTestObjects = useMemo(() => {
@@ -217,9 +198,37 @@ export function LabEntry({
     return list;
   }, [secGroups, ticked, isFormBasedSection]);
 
+  // Strict Un-bypassable Staff Field Validation Helper
+  const validateStaff = () => {
+    if (!pathologist || !pathologist.trim()) {
+      const msg = "Pathologist is required. Please select or enter the Pathologist before proceeding.";
+      if (onShowDialog) {
+        onShowDialog({ title: "Pathologist Required", message: msg });
+      } else {
+        alert(msg);
+      }
+      return false;
+    }
+
+    if (!medtech || !medtech.trim()) {
+      const msg = "Performed By (Medical Technologist) is required. Please select or enter Performed By before proceeding.";
+      if (onShowDialog) {
+        onShowDialog({ title: "Performed By Required", message: msg });
+      } else {
+        alert(msg);
+      }
+      return false;
+    }
+    return true;
+  };
+
   const handleSaveDraft = () => {
     if (!patientId) {
-      alert("Please select a patient before saving a draft.");
+      if (onShowDialog) {
+        onShowDialog({ title: "Patient Required", message: "Please select a patient before saving a draft." });
+      } else {
+        alert("Please select a patient before saving a draft.");
+      }
       return;
     }
 
@@ -233,7 +242,7 @@ export function LabEntry({
       brands,
       countValues,
       remarks,
-      ward,
+      ward: ward.trim(),
       physician,
       medtech,
       pathologist,
@@ -249,12 +258,25 @@ export function LabEntry({
 
   const handleSave = (shouldPrint = false) => {
     if (!selectedPatient) {
-      alert("Please select a patient before saving.");
+      if (onShowDialog) {
+        onShowDialog({ title: "Patient Required", message: "Please select a patient before saving." });
+      } else {
+        alert("Please select a patient before saving.");
+      }
+      return;
+    }
+
+    // Strict validation: Pathologist & Performed By MUST be filled
+    if (!validateStaff()) {
       return;
     }
 
     if (selectedTestObjects.length === 0) {
-      alert("Please select or tick at least one test parameter.");
+      if (onShowDialog) {
+        onShowDialog({ title: "Test Parameter Required", message: "Please select or tick at least one test parameter." });
+      } else {
+        alert("Please select or tick at least one test parameter.");
+      }
       return;
     }
 
@@ -270,7 +292,8 @@ export function LabEntry({
         if (cnt) val = val ? `${cnt} - ${val}` : cnt;
       }
 
-      const flag = getFlag(t, val);
+      // Automatic flagging is strictly reserved for Blood Chemistry
+      const flag = section === "bloodchem" ? getFlag(t, val) : "";
       return {
         testId: t.id,
         testName: t.name,
@@ -303,24 +326,28 @@ export function LabEntry({
 
     const resNumber = "RES-" + String(results.length + 1).padStart(5, "0");
 
+    const medtechStaff = safeStaff.find((s) => s.name === medtech);
+    const validatorStaff = safeStaff.find((s) => s.name === validatedBy);
+    const pathologistStaff = safeStaff.find((s) => s.name === pathologist);
+
     const newResult = {
       id: uid(),
       resultNo: resNumber,
       patientId: selectedPatient.id,
-      patientName: selectedPatient.name, // EMBEDDED FAIL-SAFE METADATA
+      patientName: selectedPatient.name,
       patientMrn: selectedPatient.mrn || selectedPatient.pid || "",
       section,
       sectionLabel: secDef?.label || section,
       date: dtDate,
       time: fmt12(dtRaw),
-      ward: ward || "OP",
+      ward: ward.trim(),
       physician: physician || "",
       medtech: medtech || "",
-      medtechLic: staff.find((s) => s.name === medtech)?.licenseNo || "",
+      medtechLic: medtechStaff?.licenseNo || "",
       validatedBy: validatedBy || "",
-      validatedByLic: staff.find((s) => s.name === validatedBy)?.licenseNo || "",
+      validatedByLic: validatorStaff?.licenseNo || "",
       pathologist: pathologist || "",
-      pathologistLic: staff.find((s) => s.name === pathologist)?.licenseNo || "",
+      pathologistLic: pathologistStaff?.licenseNo || "",
       remarks: remarks.trim(),
       remark: remarks.trim(),
       lines,
@@ -343,6 +370,15 @@ export function LabEntry({
   };
 
   const resetForm = () => {
+    setResetDone(true);
+    setPatientId("");
+    setPatientSearch("");
+    setShowPatientDropdown(false);
+    setPhysician("");
+    setPathologist("");
+    setMedtech("");
+    setValidatedBy("");
+    setWard("");
     setTestValues({});
     setTicked({});
     setBrands({});
@@ -366,7 +402,7 @@ export function LabEntry({
     const isDropdown = test.inputType === "dropdown" || (Array.isArray(test.options) && test.options.length > 0);
     const useManual = !!manualMode[test.id];
     const refStr = getRefText(test);
-    const flag = val ? getFlag(test, val) : "";
+    const flag = (section === "bloodchem" && val) ? getFlag(test, val) : "";
 
     return (
       <div key={test.id} style={{ padding: "10px 14px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -431,15 +467,17 @@ export function LabEntry({
 
           {test.unit && <span style={{ fontSize: 11, color: C.muted, minWidth: 32 }}>{test.unit}</span>}
 
-          {flag ? (
-            <span style={{ padding: "2px 6px", borderRadius: 8, fontSize: 10, fontWeight: 700, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
-              {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
-            </span>
-          ) : val ? (
-            <span style={{ padding: "2px 6px", borderRadius: 8, fontSize: 10, fontWeight: 700, background: C.successLight, color: C.success }}>
-              ✓ NORMAL
-            </span>
-          ) : null}
+          {section === "bloodchem" && (
+            flag ? (
+              <span style={{ padding: "2px 6px", borderRadius: 8, fontSize: 10, fontWeight: 700, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
+                {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
+              </span>
+            ) : val ? (
+              <span style={{ padding: "2px 6px", borderRadius: 8, fontSize: 10, fontWeight: 700, background: C.successLight, color: C.success }}>
+                ✓ NORMAL
+              </span>
+            ) : null
+          )}
         </div>
       </div>
     );
@@ -557,7 +595,7 @@ export function LabEntry({
 
           <h2 style={{ fontSize: 20, fontWeight: 700, color: C.text, margin: "0 0 6px 0" }}>Result Finalized & Saved</h2>
           <p style={{ fontSize: 13, color: C.muted, margin: "0 0 20px 0" }}>
-            Record <strong>{savedSuccessObj.resultNo}</strong> for <strong>{selectedPatient?.name}</strong> has been saved to LIS permanent archive.
+            Record <strong>{savedSuccessObj.resultNo}</strong> for <strong>{savedSuccessObj.patientName || selectedPatient?.name}</strong> has been saved to LIS permanent archive.
           </p>
 
           <div style={{ display: "flex", gap: 10, justifyContent: "center", marginBottom: 20 }}>
@@ -571,14 +609,14 @@ export function LabEntry({
 
           <div style={{ paddingTop: 16, borderTop: `1px solid ${C.border}`, textAlign: "left" }}>
             <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase", marginBottom: 8 }}>
-              Add another exam for {selectedPatient?.name} in:
+              Add another exam for {savedSuccessObj.patientName || selectedPatient?.name} in:
             </div>
 
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
               {SECTIONS.filter((s) => s.id !== section).map((s) => (
                 <button
                   key={s.id}
-                  onClick={() => onSwitchSection && onSwitchSection("lab:" + s.id, selectedPatient?.id)}
+                  onClick={() => onSwitchSection && onSwitchSection("lab:" + s.id, savedSuccessObj.patientId || selectedPatient?.id)}
                   style={{ padding: "5px 12px", borderRadius: 6, border: `1px solid ${C.accent}`, background: "#fff", color: C.accent, fontWeight: 600, fontSize: 11, cursor: "pointer" }}
                 >
                   + {s.label}
@@ -628,44 +666,50 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Patient & Staff Header */}
-      <Card style={{ padding: 16 }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 16 }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 12, position: "relative", minWidth: 280 }} ref={patientDropdownRef}>
-            <div style={{ width: 42, height: 42, borderRadius: "50%", background: "#eff6ff", color: C.accent, display: "flex", alignItems: "center", justifyContent: "center", border: `1px solid ${C.accentMid}` }}>
-              <Icon name="userOutline" size={22} color={C.accent} />
+      {/* Visually Distinct Header Card with overflow: visible so recent patients dropdown is never cut off */}
+      <Card style={{ padding: 12, display: "grid", gridTemplateColumns: "310px 1fr", gap: 12, background: "#ffffff", overflow: "visible" }}>
+        
+        {/* Left Sub-Card: Patient Demographics Panel */}
+        <div style={{ background: "#eff6ff", borderLeft: "4px solid #2563eb", border: "1px solid #bfdbfe", borderRadius: 10, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6, position: "relative" }} ref={patientDropdownRef}>
+          <div style={{ fontSize: 10, fontWeight: 800, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: "0.06em", display: "flex", alignItems: "center", gap: 6 }}>
+            <Icon name="patients" size={14} color="#1d4ed8" />
+            Patient Demographics
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <div style={{ width: 36, height: 36, borderRadius: "50%", background: "#2563eb", color: "#ffffff", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, fontWeight: 800, fontSize: 13 }}>
+              <Icon name="userOutline" size={18} color="#ffffff" />
             </div>
 
-            <div>
+            <div style={{ flex: 1, minWidth: 0 }}>
               {selectedPatient ? (
                 <div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontWeight: 700, fontSize: 15, color: C.text }}>{selectedPatient.name}</span>
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                    <span style={{ fontWeight: 800, fontSize: 14, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{selectedPatient.name}</span>
                     <button
                       onClick={() => { setPatientId(""); setShowPatientDropdown(true); }}
-                      style={{ background: "transparent", border: "none", color: C.accent, fontSize: 11, fontWeight: 600, cursor: "pointer", textDecoration: "underline" }}
+                      style={{ background: "transparent", border: "none", color: "#2563eb", fontSize: 11, fontWeight: 700, cursor: "pointer", textDecoration: "underline", padding: 0 }}
                     >
                       Change
                     </button>
                   </div>
-
-                  <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>
-                    PID: {selectedPatient.mrn || selectedPatient.pid || selectedPatient.id.slice(0, 8).toUpperCase()} • {selectedPatient.gender || "Male"} • {selectedPatient.age || calcAge(selectedPatient.dob)}
+                  <div style={{ fontSize: 11, color: C.muted, marginTop: 1 }}>
+                    PID: <strong>{selectedPatient.mrn || selectedPatient.pid || selectedPatient.id.slice(0, 8).toUpperCase()}</strong> • {selectedPatient.gender || "Male"} • {selectedPatient.age || calcAge(selectedPatient.dob)}
                   </div>
                 </div>
               ) : (
-                <div style={{ position: "relative", width: 240 }}>
+                <div style={{ position: "relative", width: "100%" }}>
                   <input
                     type="text"
                     value={patientSearch}
                     onChange={(e) => { setPatientSearch(e.target.value); setShowPatientDropdown(true); }}
                     onFocus={() => setShowPatientDropdown(true)}
-                    placeholder="Search patient or ID..."
-                    style={{ width: "100%", height: 36, paddingLeft: 10, paddingRight: 10, borderRadius: 6, border: `1px solid ${showPatientDropdown ? C.accent : C.border}`, fontSize: 12, outline: "none", boxSizing: "border-box" }}
+                    placeholder="Search patient name or PID..."
+                    style={{ width: "100%", height: 32, paddingLeft: 8, paddingRight: 8, borderRadius: 6, border: `1px solid ${showPatientDropdown ? C.accent : C.border}`, fontSize: 11.5, background: "#ffffff", outline: "none", boxSizing: "border-box" }}
                   />
 
                   {showPatientDropdown && (
-                    <div style={{ position: "absolute", top: "100%", left: 0, right: 0, maxHeight: 220, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: "0 8px 20px rgba(0,0,0,0.15)", zIndex: 500, padding: 6, display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
+                    <div style={{ position: "absolute", top: "100%", left: 0, right: 0, maxHeight: 220, background: "#fff", border: `1px solid ${C.border}`, borderRadius: 8, boxShadow: "0 10px 25px rgba(0,0,0,0.2)", zIndex: 1000, padding: 6, display: "flex", flexDirection: "column", gap: 4, marginTop: 4 }}>
                       <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", padding: "4px 6px" }}>
                         {patientSearch.trim() ? "Search Results:" : "Recent Patients:"}
                       </div>
@@ -697,24 +741,22 @@ export function LabEntry({
               )}
             </div>
           </div>
+        </div>
 
-          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", flex: 1, justifyContent: "flex-end" }}>
-            <Field label="DATE & TIME">
-              <input
-                type="datetime-local"
-                value={datetime}
-                onChange={(e) => setDatetime(e.target.value)}
-                style={inp({ width: 160, height: 32 })}
-              />
-            </Field>
+        {/* Right Sub-Card: Clinical Metadata & Staff Panel in 1 Uncropped 5-Column Grid Row (Date & Time recorded silently behind the scenes) */}
+        <div style={{ background: "#f8fafc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+          <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
+            Clinical Staff & Ward Metadata
+          </div>
 
+          <div style={{ display: "grid", gridTemplateColumns: "80px 1fr 1fr 1fr 1fr", gap: 6, alignItems: "center" }}>
             <Field label="WARD / ROOM">
               <input
                 type="text"
                 value={ward}
                 onChange={(e) => setWard(e.target.value)}
-                placeholder="OP / Ward"
-                style={inp({ width: 90, height: 32 })}
+                placeholder="Ward / Room"
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
               />
             </Field>
 
@@ -724,7 +766,7 @@ export function LabEntry({
                 value={physician}
                 onChange={(e) => setPhysician(e.target.value)}
                 placeholder="Physician..."
-                style={inp({ width: 130, height: 32 })}
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
               />
               <datalist id="physician-list">
                 {safeStaff.filter((s) => s && (s.role === "Physician" || String(s.role || "").includes("Doctor"))).map((s) => (
@@ -739,7 +781,8 @@ export function LabEntry({
                 value={pathologist}
                 onChange={(e) => setPathologist(e.target.value)}
                 placeholder="Pathologist..."
-                style={inp({ width: 130, height: 32 })}
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px", borderColor: !pathologist ? "#fca5a5" : C.border })}
+                required
               />
               <datalist id="pathologist-list">
                 {safeStaff.filter((s) => s && s.role === "Pathologist").map((s) => (
@@ -754,7 +797,8 @@ export function LabEntry({
                 value={medtech}
                 onChange={(e) => setMedtech(e.target.value)}
                 placeholder="MedTech..."
-                style={inp({ width: 130, height: 32 })}
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px", borderColor: !medtech ? "#fca5a5" : C.border })}
+                required
               />
               <datalist id="medtech-list">
                 {safeStaff.filter((s) => s && (s.role === "Medical Technologist" || s.role === "MedTech")).map((s) => (
@@ -769,7 +813,7 @@ export function LabEntry({
                 value={validatedBy}
                 onChange={(e) => setValidatedBy(e.target.value)}
                 placeholder="Validator..."
-                style={inp({ width: 130, height: 32 })}
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
               />
               <datalist id="validator-list">
                 {safeStaff.map((s) => (
@@ -817,15 +861,6 @@ export function LabEntry({
               <CardHead
                 title="Microscopic Examination"
                 icon={<Icon name="parameters" size={18} color={C.accent} />}
-                right={
-                  <button
-                    type="button"
-                    onClick={handleNormalMicroUrinalysis}
-                    style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#16a34a", padding: "4px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, cursor: "pointer" }}
-                  >
-                    ⚡ Normal Micro
-                  </button>
-                }
               />
               <div style={{ display: "flex", flexDirection: "column" }}>
                 {(secGroups.find((g) => g.group === "Microscopic Examination")?.tests || []).map((t) => renderSingleFieldRow(t))}
@@ -898,13 +933,6 @@ export function LabEntry({
                         {group.group} ({(group.tests || []).length})
                       </div>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <button
-                          type="button"
-                          onClick={(e) => { e.stopPropagation(); handleSetAllNegative(group); }}
-                          style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", color: "#16a34a", padding: "2px 6px", borderRadius: 4, fontSize: 10, fontWeight: 700, cursor: "pointer" }}
-                        >
-                          ✓ All Neg
-                        </button>
                         <Icon name={isExpanded ? "chevronUp" : "chevronDown"} size={14} color={C.muted} />
                       </div>
                     </div>
@@ -962,7 +990,7 @@ export function LabEntry({
                   const refStr = getRefText(test);
                   const isDropdown = test.inputType === "dropdown" || (Array.isArray(test.options) && test.options.length > 0);
                   const useManual = !!manualMode[test.id];
-                  const flag = val ? getFlag(test, val) : "";
+                  const flag = (section === "bloodchem" && val) ? getFlag(test, val) : "";
 
                   return (
                     <div key={test.id} style={{ padding: "10px 16px", borderBottom: `1px solid ${C.border}`, display: "grid", gridTemplateColumns: "1fr 220px 100px", alignItems: "center" }}>
@@ -1018,18 +1046,30 @@ export function LabEntry({
                       </div>
 
                       <div style={{ textAlign: "right" }}>
-                        {flag ? (
-                          <span style={{ padding: "2px 8px", borderRadius: 10, fontSize: 10, fontWeight: 800, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
-                            {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
-                          </span>
-                        ) : val ? (
-                          <span style={{ padding: "2px 8px", borderRadius: 12, background: C.successLight, color: C.success, fontSize: 10.5, fontWeight: 700 }}>
-                            ✓ NORMAL
-                          </span>
+                        {section === "bloodchem" ? (
+                          flag ? (
+                            <span style={{ padding: "2px 8px", borderRadius: 10, fontSize: 10, fontWeight: 800, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
+                              {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
+                            </span>
+                          ) : val ? (
+                            <span style={{ padding: "2px 8px", borderRadius: 12, background: C.successLight, color: C.success, fontSize: 10.5, fontWeight: 700 }}>
+                              ✓ NORMAL
+                            </span>
+                          ) : (
+                            <span style={{ padding: "2px 8px", borderRadius: 12, background: "#f1f5f9", color: C.muted, fontSize: 10.5, fontWeight: 500 }}>
+                              PENDING
+                            </span>
+                          )
                         ) : (
-                          <span style={{ padding: "2px 8px", borderRadius: 12, background: "#f1f5f9", color: C.muted, fontSize: 10.5, fontWeight: 500 }}>
-                            PENDING
-                          </span>
+                          val ? (
+                            <span style={{ padding: "2px 8px", borderRadius: 12, background: C.successLight, color: C.success, fontSize: 10.5, fontWeight: 700 }}>
+                              RECORDED
+                            </span>
+                          ) : (
+                            <span style={{ padding: "2px 8px", borderRadius: 12, background: "#f1f5f9", color: C.muted, fontSize: 10.5, fontWeight: 500 }}>
+                              PENDING
+                            </span>
+                          )
                         )}
                       </div>
                     </div>

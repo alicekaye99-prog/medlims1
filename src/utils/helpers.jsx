@@ -184,3 +184,93 @@ export const Field = ({ label, children, style = {} }) => (
     {children}
   </div>
 );
+
+/* Custom Non-Blocking Alert/Confirm Modal Component */
+export function DialogModal({ dialog, onClose }) {
+  if (!dialog) return null;
+  const { title, message, type = "alert", onConfirm } = dialog;
+
+  const handleOk = () => {
+    if (type === "confirm" && onConfirm) {
+      onConfirm();
+    }
+    onClose();
+  };
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        backgroundColor: "rgba(15, 23, 42, 0.65)",
+        backdropFilter: "blur(4px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 99999,
+        padding: 16
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: "#fff",
+          borderRadius: 14,
+          padding: 24,
+          maxWidth: 420,
+          width: "100%",
+          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+          textAlign: "center"
+        }}
+      >
+        <div
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: "50%",
+            background: type === "confirm" ? C.warningLight : C.accentLight,
+            color: type === "confirm" ? C.warning : C.accent,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 14px auto",
+            fontSize: 22,
+            fontWeight: 800
+          }}
+        >
+          {type === "confirm" ? "❓" : "ℹ️"}
+        </div>
+
+        <div style={{ fontWeight: 700, fontSize: 16, color: C.text, marginBottom: 6 }}>
+          {title || (type === "confirm" ? "Confirm Action" : "MedLIMS Notification")}
+        </div>
+
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 20, wordBreak: "break-word" }}>
+          {message}
+        </div>
+
+        <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+          {type === "confirm" && (
+            <button
+              onClick={onClose}
+              style={Btn("ghost", { height: 36, padding: "0 20px" })}
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            onClick={handleOk}
+            style={Btn(type === "confirm" ? "accent" : "primary", { height: 36, padding: "0 24px" })}
+            autoFocus
+          >
+            {type === "confirm" ? "Yes, Proceed" : "OK"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

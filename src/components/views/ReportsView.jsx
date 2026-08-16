@@ -11,6 +11,7 @@ export function ReportsView({
   onBatchPrint,
   onDelete,
   onEdit,
+  onShowDialog
 }) {
   const [activeTab, setActiveTab] = useState("all");
   const [searches, setSearches] = useState({});
@@ -32,7 +33,6 @@ export function ReportsView({
   const [batchMode, setBatchMode] = useState(false);
   const [checked, setChecked] = useState({});
 
-  // Fast O(1) patient map
   const patientMap = useMemo(() => {
     const map = new Map();
     patients.forEach((p) => map.set(p.id, p));
@@ -41,7 +41,6 @@ export function ReportsView({
 
   const getP = (patientId) => patientMap.get(patientId);
 
-  // Debounced search query
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const currentSearch = searches[activeTab] || "";
 
@@ -87,11 +86,54 @@ export function ReportsView({
     setEditLines([]);
   };
 
+  const handlePrintClick = (record) => {
+    if (!record) return;
+
+    if (!record.pathologist || !record.pathologist.trim()) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Pathologist Required", message: "Pathologist is required before printing this report. Please edit the record to assign a Pathologist." });
+      } else {
+        alert("Pathologist is required before printing this report. Please edit the record to assign a Pathologist.");
+      }
+      return;
+    }
+
+    if (!record.medtech || !record.medtech.trim()) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Performed By Required", message: "Performed By (Medical Technologist) is required before printing this report. Please edit the record first." });
+      } else {
+        alert("Performed By (Medical Technologist) is required before printing this report. Please edit the record first.");
+      }
+      return;
+    }
+
+    onPrint(record);
+  };
+
   const saveEdit = () => {
     if (!sel) return;
+
+    if (!editPathologist || !editPathologist.trim()) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Pathologist Required", message: "Please select or enter the Pathologist before saving." });
+      } else {
+        alert("Please select or enter the Pathologist before saving.");
+      }
+      return;
+    }
+
+    if (!editMedtech || !editMedtech.trim()) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Performed By Required", message: "Please select or enter the Medical Technologist (Performed By) before saving." });
+      } else {
+        alert("Please select or enter the Medical Technologist (Performed By) before saving.");
+      }
+      return;
+    }
+
     const updated = {
       ...sel,
-      ward: editWard,
+      ward: editWard.trim(),
       physician: editPhysician,
       remarks: editRemark,
       remark: editRemark,
@@ -102,7 +144,7 @@ export function ReportsView({
       validatedBy: editValidatedBy,
       validatedByLic: staff.find((s) => s.name === editValidatedBy)?.licenseNo || sel.validatedByLic || "",
       lines: editLines.map((l) => {
-        const flag = getFlag(l, l.value);
+        const flag = sel.section === "bloodchem" ? getFlag(l, l.value) : "";
         return { ...l, flag };
       }),
     };
@@ -123,7 +165,6 @@ export function ReportsView({
     setEditLines((prev) => prev.filter((_, j) => j !== idx));
   };
 
-  // Ultra-fast O(1) sorting with fast string comparisons
   const processedResults = useMemo(() => {
     let list = activeTab === "all" ? results : results.filter((r) => r.section === activeTab);
     if (filterDate) list = list.filter((r) => r.date === filterDate);
@@ -134,6 +175,7 @@ export function ReportsView({
         const p = patientMap.get(r.patientId);
         return (
           (p?.name || "").toLowerCase().includes(q) ||
+          (r.patientName || "").toLowerCase().includes(q) ||
           (r.resultNo || "").toLowerCase().includes(q) ||
           (r.date || "").includes(q) ||
           (r.sectionLabel || "").toLowerCase().includes(q) ||
@@ -151,9 +193,9 @@ export function ReportsView({
         case "date_asc":
           return (a.date || "").localeCompare(b.date || "");
         case "name_az":
-          return (pa?.name || "").localeCompare(pb?.name || "");
+          return (pa?.name || a.patientName || "").localeCompare(pb?.name || b.patientName || "");
         case "name_za":
-          return (pb?.name || "").localeCompare(pa?.name || "");
+          return (pb?.name || b.patientName || "").localeCompare(pa?.name || a.patientName || "");
         case "resultno":
           return (a.resultNo || "").localeCompare(b.resultNo || "");
         case "flags":
@@ -184,8 +226,26 @@ export function ReportsView({
 
   const doBatchPrint = () => {
     const toBatch = filtered.filter((r) => checked[r.id]);
-    if (toBatch.length === 0) return alert("No results selected for batch printing.");
-    onBatchPrint(toBatch);
+    if (toBatch.length === 0) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Selection Required", message: "Please select at least one result for batch printing." });
+      } else {
+        alert("Please select at least one result for batch printing.");
+      }
+      return;
+    }
+
+    const missingStaff = toBatch.find((r) => !r.pathologist || !r.pathologist.trim() || !r.medtech || !r.medtech.trim());
+    if (missingStaff) {
+      if (onShowDialog) {
+        onShowDialog({ title: "Staff Required for Batch", message: `Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.` });
+      } else {
+        alert(`Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.`);
+      }
+      return;
+    }
+
+    if (onBatchPrint) onBatchPrint(toBatch);
     exitBatch();
   };
 
@@ -362,7 +422,7 @@ export function ReportsView({
                       </div>
 
                       <div style={{ fontWeight: 600, fontSize: 12.5, color: C.text, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                        {pt ? pt.name : "Unknown Patient"}
+                        {pt ? pt.name : (r.patientName || "Unknown Patient")}
                       </div>
 
                       <div style={{ display: "flex", gap: 6, alignItems: "center", marginTop: 4 }}>
@@ -417,8 +477,20 @@ export function ReportsView({
                       {!editMode ? (
                         <>
                           <button onClick={startEdit} style={Btn("ghost", { height: 30, fontSize: 11.5 })}>✏ Edit</button>
-                          <button onClick={() => onPrint(sel)} style={Btn("accent", { height: 30, fontSize: 11.5 })}>🖨 Print PDF</button>
-                          <button onClick={() => { if (confirm("Delete this result record?")) { onDelete(sel.id); setSel(null); } }} style={Btn("danger", { height: 30, fontSize: 11.5 })}>🗑 Delete</button>
+                          <button onClick={() => handlePrintClick(sel)} style={Btn("accent", { height: 30, fontSize: 11.5 })}>🖨 Print PDF</button>
+                          <button onClick={() => {
+                            if (onShowDialog) {
+                              onShowDialog({
+                                title: "Delete Record",
+                                message: "Are you sure you want to delete this result record?",
+                                type: "confirm",
+                                onConfirm: () => { onDelete(sel.id); setSel(null); }
+                              });
+                            } else if (confirm("Delete this result record?")) {
+                              onDelete(sel.id);
+                              setSel(null);
+                            }
+                          }} style={Btn("danger", { height: 30, fontSize: 11.5 })}>🗑 Delete</button>
                         </>
                       ) : (
                         <>
@@ -433,7 +505,7 @@ export function ReportsView({
                 <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, background: C.surface, borderBottom: `1px solid ${C.border}` }}>
                   <div>
                     <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PATIENT</div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{getP(sel.patientId)?.name || "Unknown"}</div>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{getP(sel.patientId)?.name || sel.patientName || "Unknown"}</div>
                   </div>
 
                   <div>
@@ -441,7 +513,7 @@ export function ReportsView({
                     {editMode ? (
                       <input value={editWard} onChange={(e) => setEditWard(e.target.value)} style={inp({ width: "100%", height: 28 })} />
                     ) : (
-                      <div style={{ fontSize: 13, color: C.text }}>{sel.ward || "OP"}</div>
+                      <div style={{ fontSize: 13, color: C.text }}>{sel.ward || "—"}</div>
                     )}
                   </div>
 

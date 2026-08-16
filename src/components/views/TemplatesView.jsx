@@ -1,9 +1,11 @@
-import React, { useState, useRef, useEffect } from "react";
+﻿import React, { useState, useRef, useEffect } from "react";
 import { C, Btn, inp, Field, Card, uid } from "../../utils/helpers.jsx";
 import { SECTIONS, PRESET_COLORS, getTemplate, saveTemplates, _templates, DEFAULT_SIGS, defaultBlocks } from "../../constants/data.js";
 
+const FONT_SIZES = [6, 7, 8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32, 36, 48];
+
 export function TemplatesView({ sections = [], hospital = {} }) {
-  const [editSec, setEditSec] = useState(null); // null = picker, string = editing
+  const [editSec, setEditSec] = useState(null);
   const [editLabel, setEditLabel] = useState("");
 
   if (editSec !== null) {
@@ -43,7 +45,7 @@ function TemplatePicker({ sections, onSelect }) {
       <div>
         <div style={{ fontWeight: 800, fontSize: 16, color: C.text }}>Result Templates</div>
         <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>
-          Customize colors, fonts, positions, signatories, and watermark images per section
+          Customize colors, fonts, positions, signatories, custom texts, and watermark images per section
         </div>
       </div>
 
@@ -57,8 +59,6 @@ function TemplatePicker({ sections, onSelect }) {
           transition: "all .15s",
         }}
         onClick={() => onSelect(null, "Master Template")}
-        onMouseEnter={(e) => { e.currentTarget.style.borderColor = C.accent + "70"; }}
-        onMouseLeave={(e) => { e.currentTarget.style.borderColor = C.accent + "30"; }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
           <div style={{ width: 36, height: 36, borderRadius: 8, background: C.accent + "20", display: "flex", alignItems: "center", justifyContent: "center", color: C.accent, fontWeight: 900, fontSize: 14 }}>
@@ -66,7 +66,7 @@ function TemplatePicker({ sections, onSelect }) {
           </div>
           <div style={{ flex: 1 }}>
             <div style={{ fontWeight: 800, fontSize: 14, color: C.accent }}>Master Template</div>
-            <div style={{ fontSize: 11, color: C.muted }}>Default for all laboratory sections</div>
+            <div style={{ fontSize: 11, color: C.muted }}>Default base template for all laboratory sections</div>
           </div>
           {deptTpl._master && (
             <span style={{ background: C.accent + "15", color: C.accent, padding: "2px 8px", borderRadius: 99, fontSize: 9, fontWeight: 700 }}>
@@ -96,16 +96,6 @@ function TemplatePicker({ sections, onSelect }) {
                 cursor: "pointer",
                 transition: "all .15s",
               }}
-              onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = col;
-                e.currentTarget.style.transform = "translateY(-1px)";
-                e.currentTarget.style.boxShadow = "0 4px 12px rgba(0,0,0,.08)";
-              }}
-              onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = t ? col + "50" : C.border;
-                e.currentTarget.style.transform = "";
-                e.currentTarget.style.boxShadow = "none";
-              }}
             >
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                 <div style={{ width: 10, height: 10, borderRadius: "50%", background: col }} />
@@ -114,7 +104,7 @@ function TemplatePicker({ sections, onSelect }) {
               {t ? (
                 <div style={{ fontSize: 10, color: col, marginTop: 3, fontWeight: 600 }}>Customized</div>
               ) : (
-                <div style={{ fontSize: 10, color: C.faint, marginTop: 3 }}>Uses master</div>
+                <div style={{ fontSize: 10, color: C.faint, marginTop: 3 }}>Uses master base</div>
               )}
             </div>
           );
@@ -131,16 +121,9 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   const sec = SECTIONS.find((s) => s.id === sectionId);
   const saved = (_templates.lab || {})[tplKey] || {};
 
-  // Section Color
-  const usedColors = [];
-  const deptTpls = _templates.lab || {};
-  Object.entries(deptTpls).forEach(([k, v]) => {
-    if (k !== tplKey && v.sectionColor) usedColors.push(v.sectionColor);
-  });
   const defaultColor = sec?.color || C.accent;
   const [sectionColor, setSectionColor] = useState(saved.sectionColor || defaultColor);
 
-  // Content Blocks
   const defs = defaultBlocks(sLabel);
   const initBlock = (key) => ({ ...defs[key], ...(saved.blocks?.[key] || {}) });
   const [blocks, setBlocks] = useState({
@@ -155,7 +138,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   });
   const updateBlock = (key, u) => setBlocks((prev) => ({ ...prev, [key]: { ...prev[key], ...u } }));
 
-  // Header Text Overrides
   const [clinicName, setClinicName] = useState(saved.clinicName || "");
   const [deptNameOvr, setDeptNameOvr] = useState(saved.deptName || "Laboratory Department");
   const [addressOvr, setAddressOvr] = useState(saved.address || "");
@@ -164,7 +146,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   const [showPhone, setShowPhone] = useState(saved.showPhone !== false);
   const [reportTitleVal, setReportTitleVal] = useState(saved.reportTitle || blocks.reportTitle.text || (sLabel.toUpperCase() + " REPORT"));
 
-  // Patient Info Fields
   const allPF = [
     { id: "name", label: "Patient Name" },
     { id: "age_sex", label: "Age / Sex" },
@@ -176,62 +157,202 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   ];
   const [patientFields, setPatientFields] = useState(saved.patientFields || ["name", "age_sex", "dob", "date_time", "ward", "physician"]);
 
-  // Signatories
-  const [sigs, setSigs] = useState(saved.signatures || JSON.parse(JSON.stringify(DEFAULT_SIGS.lab)));
+  // Signatures Array (top labels removed & distributed X values calculated 1:1)
+  const sanitizeSigs = (sigList) => {
+    const list = Array.isArray(sigList) && sigList.length > 0 ? sigList : DEFAULT_SIGS.lab;
+    const N = list.length;
+    return list.map((s, i) => {
+      const calcX = Math.round(((i + 0.5) / N) * 100);
+      return { ...s, label: "", x: calcX };
+    });
+  };
+  const [sigs, setSigs] = useState(() => sanitizeSigs(saved.signatures || DEFAULT_SIGS.lab));
 
   // Floating Images & Text
   const [floatImages, setFloatImages] = useState((saved.floatImages || []).map((i) => ({ behindText: false, ...i })));
   const [floatTexts, setFloatTexts] = useState(saved.floatTexts || []);
   const [selImg, setSelImg] = useState(null);
   const [selTxt, setSelTxt] = useState(null);
+  const [selSig, setSelSig] = useState(null);
   const floatFileRef = useRef(null);
 
-  // Drag State
+  // Accurate Undo / Redo History Stack with Refs
+  const historyRef = useRef([]);
+  const historyIdxRef = useRef(-1);
+  const [history, setHistory] = useState([]);
+  const [historyIdx, setHistoryIdx] = useState(-1);
+
+  const getSnapshot = () => ({
+    sectionColor,
+    blocks,
+    clinicName,
+    deptNameOvr,
+    addressOvr,
+    phoneOvr,
+    showAddress,
+    showPhone,
+    reportTitleVal,
+    patientFields,
+    sigs: sanitizeSigs(sigs),
+    floatImages,
+    floatTexts
+  });
+
+  const restoreSnapshot = (snap) => {
+    if (!snap) return;
+    if (snap.sectionColor) setSectionColor(snap.sectionColor);
+    if (snap.blocks) setBlocks(snap.blocks);
+    if (snap.clinicName !== undefined) setClinicName(snap.clinicName);
+    if (snap.deptNameOvr !== undefined) setDeptNameOvr(snap.deptNameOvr);
+    if (snap.addressOvr !== undefined) setAddressOvr(snap.addressOvr);
+    if (snap.phoneOvr !== undefined) setPhoneOvr(snap.phoneOvr);
+    if (snap.showAddress !== undefined) setShowAddress(snap.showAddress);
+    if (snap.showPhone !== undefined) setShowPhone(snap.showPhone);
+    if (snap.reportTitleVal !== undefined) setReportTitleVal(snap.reportTitleVal);
+    if (snap.patientFields) setPatientFields(snap.patientFields);
+    if (snap.sigs) setSigs(sanitizeSigs(snap.sigs));
+    if (snap.floatImages) setFloatImages(snap.floatImages);
+    if (snap.floatTexts) setFloatTexts(snap.floatTexts);
+  };
+
+  const pushSnapshot = (customSnap = null) => {
+    const snap = customSnap || getSnapshot();
+    const str = JSON.stringify(snap);
+    const sliced = historyRef.current.slice(0, historyIdxRef.current + 1);
+
+    if (sliced.length > 0 && sliced[sliced.length - 1] === str) {
+      return;
+    }
+
+    sliced.push(str);
+    if (sliced.length > 50) sliced.shift();
+
+    historyRef.current = sliced;
+    historyIdxRef.current = sliced.length - 1;
+    setHistory([...sliced]);
+    setHistoryIdx(sliced.length - 1);
+  };
+
+  const handleUndo = () => {
+    if (historyIdxRef.current > 0) {
+      const nextIdx = historyIdxRef.current - 1;
+      historyIdxRef.current = nextIdx;
+      setHistoryIdx(nextIdx);
+      const prevSnap = JSON.parse(historyRef.current[nextIdx]);
+      restoreSnapshot(prevSnap);
+    }
+  };
+
+  const handleRedo = () => {
+    if (historyIdxRef.current < historyRef.current.length - 1) {
+      const nextIdx = historyIdxRef.current + 1;
+      historyIdxRef.current = nextIdx;
+      setHistoryIdx(nextIdx);
+      const nextSnap = JSON.parse(historyRef.current[nextIdx]);
+      restoreSnapshot(nextSnap);
+    }
+  };
+
+  useEffect(() => {
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+        if (e.shiftKey) {
+          e.preventDefault();
+          handleRedo();
+        } else {
+          e.preventDefault();
+          handleUndo();
+        }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        handleRedo();
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  // Initial history snapshot
+  useEffect(() => {
+    if (historyRef.current.length === 0) {
+      pushSnapshot();
+    }
+  }, []);
+
+  // Dragging State
   const [drag, setDrag] = useState(null);
   const [selBlock, setSelBlock] = useState(null);
+  const animFrameRef = useRef(null);
 
   useEffect(() => {
     if (!drag) return;
     const onMove = (e) => {
-      const dy = e.clientY - drag.startY;
-      if (drag.type === "block") updateBlock(drag.id, { y: Math.max(0, Math.min(400, drag.origY + dy)) });
-      else if (drag.type === "img") setFloatImages((p) => p.map((i) => (i.id === drag.id ? { ...i, x: Math.max(0, drag.origX + (e.clientX - drag.startX)), y: Math.max(0, drag.origY + dy) } : i)));
-      else if (drag.type === "txt") setFloatTexts((p) => p.map((t) => (t.id === drag.id ? { ...t, x: Math.max(0, drag.origX + (e.clientX - drag.startX)), y: Math.max(0, drag.origY + dy) } : t)));
-      else if (drag.type === "resize") setFloatImages((p) => p.map((i) => (i.id === drag.id ? { ...i, width: Math.max(20, drag.origW + (e.clientX - drag.startX)), height: Math.max(15, drag.origH + dy) } : i)));
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
+      animFrameRef.current = requestAnimationFrame(() => {
+        const dy = e.clientY - drag.startY;
+        const dx = e.clientX - drag.startX;
+
+        if (drag.type === "block") {
+          updateBlock(drag.id, { y: Math.max(0, Math.min(650, drag.origY + dy)) });
+        } else if (drag.type === "sigGroup") {
+          // Move whole signature block together as one group
+          const newY = Math.max(200, Math.min(750, drag.origY + dy));
+          updateBlock("signatures", { y: newY });
+        } else if (drag.type === "img") {
+          setFloatImages((p) => p.map((i) => (i.id === drag.id ? { ...i, x: Math.max(0, drag.origX + dx), y: Math.max(0, drag.origY + dy) } : i)));
+        } else if (drag.type === "txt") {
+          setFloatTexts((p) => p.map((t) => (t.id === drag.id ? { ...t, x: Math.max(0, drag.origX + dx), y: Math.max(0, drag.origY + dy) } : t)));
+        }
+      });
     };
-    const onUp = () => setDrag(null);
+
+    const onUp = () => {
+      setDrag(null);
+      pushSnapshot();
+    };
+
     window.addEventListener("mousemove", onMove);
     window.addEventListener("mouseup", onUp);
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
+      if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
   }, [drag]);
 
   const handleFloatImageUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (file.size > 3 * 1024 * 1024) { alert("Max 3MB"); return; }
     const reader = new FileReader();
     reader.onload = (ev) => {
       const id = "fi_" + uid();
-      setFloatImages((p) => [...p, { id, src: ev.target.result, x: 30, y: 30 + Math.random() * 50, width: 120, height: 60, opacity: 1, behindText: false, label: file.name.replace(/\.[^.]+$/, "") }]);
+      const updatedImgs = [...floatImages, { id, src: ev.target.result, x: 30, y: 30 + Math.random() * 50, width: 120, height: 60, opacity: 1, behindText: false, label: file.name.replace(/\.[^.]+$/, "") }];
+      setFloatImages(updatedImgs);
       setSelImg(id);
+      pushSnapshot({ ...getSnapshot(), floatImages: updatedImgs });
     };
     reader.readAsDataURL(file);
     e.target.value = "";
   };
 
   const deleteFloatImg = (id) => {
-    setFloatImages((p) => p.filter((i) => i.id !== id));
+    const updated = floatImages.filter((i) => i.id !== id);
+    setFloatImages(updated);
     if (selImg === id) setSelImg(null);
+    pushSnapshot({ ...getSnapshot(), floatImages: updated });
   };
 
-  const updateFloatImg = (id, u) => setFloatImages((p) => p.map((i) => (i.id === id ? { ...i, ...u } : i)));
+  const updateFloatImg = (id, u) => {
+    const updated = floatImages.map((i) => (i.id === id ? { ...i, ...u } : i));
+    setFloatImages(updated);
+  };
 
   const save = () => {
     const updated = JSON.parse(JSON.stringify(_templates));
     if (!updated.lab) updated.lab = {};
+
+    const cleanSigs = sanitizeSigs(sigs);
+
     const tplData = {
       clinicName,
       deptName: deptNameOvr,
@@ -242,44 +363,33 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
       reportTitle: reportTitleVal,
       sectionColor,
       blocks,
-      signatures: sigs,
+      signatures: cleanSigs,
       patientFields,
       floatImages,
       floatTexts,
       updatedAt: new Date().toISOString(),
     };
+
     updated.lab[tplKey] = tplData;
 
+    // When saving the Master Template, propagate base layout settings to ALL individual section templates
     if (tplKey === "_master") {
-      SECTIONS.forEach((secItem) => {
-        const existing = updated.lab[secItem.id];
-        if (!existing || !existing._userCustomized) {
-          const preservedColor = existing?.sectionColor || secItem.color;
-          updated.lab[secItem.id] = {
-            ...tplData,
-            sectionColor: preservedColor,
-            reportTitle: (secItem.label.toUpperCase() + " REPORT"),
-            _inheritedFromMaster: true,
-            updatedAt: new Date().toISOString(),
-          };
-        } else {
-          updated.lab[secItem.id] = {
-            ...existing,
-            clinicName: tplData.clinicName,
-            deptName: tplData.deptName,
-            address: tplData.address,
-            phone: tplData.phone,
-            showAddress: tplData.showAddress,
-            showPhone: tplData.showPhone,
-            floatImages: tplData.floatImages,
-            floatTexts: tplData.floatTexts,
-            signatures: tplData.signatures,
-            patientFields: tplData.patientFields,
-          };
-        }
+      SECTIONS.forEach((sec) => {
+        const secId = sec.id;
+        const secLabel = sec.label;
+        const existingSec = updated.lab[secId] || {};
+
+        // Preserve section color if customized, else use master color
+        const secColor = existingSec.sectionColor || sectionColor;
+        const secTitle = `${secLabel.toUpperCase()} REPORT`;
+
+        updated.lab[secId] = {
+          ...tplData,
+          reportTitle: secTitle,
+          sectionColor: secColor,
+          updatedAt: tplData.updatedAt
+        };
       });
-    } else {
-      updated.lab[tplKey]._userCustomized = true;
     }
 
     saveTemplates(updated);
@@ -288,14 +398,29 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   };
 
   const reset = () => {
-    if (!confirm("Reset this template to defaults?")) return;
     const d = defaultBlocks(sLabel);
+    const freshSigs = sanitizeSigs(JSON.parse(JSON.stringify(DEFAULT_SIGS.lab)));
     setBlocks({ clinicHeader: d.clinicHeader, deptLabel: d.deptLabel, addressLine: d.addressLine, phoneLine: d.phoneLine, reportTitle: d.reportTitle, patientInfo: d.patientInfo, resultsTable: d.resultsTable, signatures: d.signatures });
     setClinicName(""); setDeptNameOvr("Laboratory Department"); setAddressOvr(""); setPhoneOvr("");
     setShowAddress(true); setShowPhone(true); setReportTitleVal(sLabel.toUpperCase() + " REPORT");
-    setSectionColor(defaultColor); setSigs(JSON.parse(JSON.stringify(DEFAULT_SIGS.lab)));
+    setSectionColor(defaultColor); setSigs(freshSigs);
     setPatientFields(["name", "age_sex", "dob", "date_time", "ward", "physician"]);
-    setFloatImages([]); setFloatTexts([]); setSelBlock(null); setSelImg(null); setSelTxt(null);
+    setFloatImages([]); setFloatTexts([]); setSelBlock(null); setSelImg(null); setSelTxt(null); setSelSig(null);
+    pushSnapshot({
+      sectionColor: defaultColor,
+      blocks: { clinicHeader: d.clinicHeader, deptLabel: d.deptLabel, addressLine: d.addressLine, phoneLine: d.phoneLine, reportTitle: d.reportTitle, patientInfo: d.patientInfo, resultsTable: d.resultsTable, signatures: d.signatures },
+      clinicName: "",
+      deptNameOvr: "Laboratory Department",
+      addressOvr: "",
+      phoneOvr: "",
+      showAddress: true,
+      showPhone: true,
+      reportTitleVal: sLabel.toUpperCase() + " REPORT",
+      patientFields: ["name", "age_sex", "dob", "date_time", "ward", "physician"],
+      sigs: freshSigs,
+      floatImages: [],
+      floatTexts: []
+    });
   };
 
   const hexToRgb = (hex) => {
@@ -306,51 +431,82 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
 
   const BlockSettings = ({ bKey, label, block }) => {
     const hasAlignColor = ["clinicHeader", "deptLabel", "addressLine", "phoneLine", "reportTitle"].includes(bKey);
+    const isResultsTable = bKey === "resultsTable";
+
     return (
       <div style={{ padding: 10, background: C.surface, borderRadius: 6, border: `1px solid ${C.border}`, marginBottom: 6 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
           <span style={{ fontWeight: 700, fontSize: 11, color: C.text }}>{label}</span>
           <span style={{ fontSize: 9, color: C.faint }}>Y: {Math.round(block.y)}px</span>
         </div>
-        <div style={{ display: "flex", gap: 4, alignItems: "center", flexWrap: "wrap" }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 1 }}>
-            <button onClick={() => updateBlock(bKey, { fontSize: Math.max(5, (block.fontSize || 12) - 1) })} style={{ width: 18, height: 22, border: `1px solid ${C.border}`, borderRadius: "3px 0 0 3px", fontSize: 11, background: "#fff", cursor: "pointer", color: C.text, fontWeight: 700, lineHeight: 1 }}>−</button>
-            <input type="number" min={5} max={48} value={block.fontSize || 12} onChange={(e) => updateBlock(bKey, { fontSize: Math.max(5, Math.min(48, parseInt(e.target.value) || 12)) })} style={{ width: 30, height: 22, border: `1px solid ${C.border}`, borderLeft: "none", borderRight: "none", fontSize: 10, textAlign: "center", fontWeight: 600, outline: "none", fontFamily: "inherit" }} />
-            <button onClick={() => updateBlock(bKey, { fontSize: Math.min(48, (block.fontSize || 12) + 1) })} style={{ width: 18, height: 22, border: `1px solid ${C.border}`, borderRadius: "0 3px 3px 0", fontSize: 11, background: "#fff", cursor: "pointer", color: C.text, fontWeight: 700, lineHeight: 1 }}>+</button>
+        
+        <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 4 }}>
+            <span style={{ fontSize: 10, fontWeight: 600, color: C.muted }}>Font:</span>
+            <select
+              value={block.fontSize || 12}
+              onChange={(e) => {
+                const updatedBlocks = { ...blocks, [bKey]: { ...block, fontSize: parseInt(e.target.value, 10) } };
+                setBlocks(updatedBlocks);
+                pushSnapshot({ ...getSnapshot(), blocks: updatedBlocks });
+              }}
+              style={inp({ width: 68, height: 26, fontSize: 11, fontWeight: 700, padding: "0 4px" })}
+            >
+              {FONT_SIZES.map((sz) => (
+                <option key={sz} value={sz}>{sz} pt</option>
+              ))}
+            </select>
           </div>
+
           {hasAlignColor && (
             <>
-              <button onClick={() => updateBlock(bKey, { bold: !block.bold })} style={{ width: 22, height: 22, border: `1px solid ${C.border}`, borderRadius: 3, fontWeight: 900, fontSize: 11, background: block.bold ? C.accentLight : "#fff", cursor: "pointer", color: C.text }}>B</button>
-              <label style={{ position: "relative", width: 22, height: 22, border: `1px solid ${C.border}`, borderRadius: 3, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", background: "#fff" }}>
+              <button onClick={() => {
+                const updatedBlocks = { ...blocks, [bKey]: { ...block, bold: !block.bold } };
+                setBlocks(updatedBlocks);
+                pushSnapshot({ ...getSnapshot(), blocks: updatedBlocks });
+              }} style={{ width: 24, height: 26, border: `1px solid ${C.border}`, borderRadius: 4, fontWeight: 900, fontSize: 11, background: block.bold ? C.accentLight : "#fff", cursor: "pointer", color: C.text }}>B</button>
+              <label style={{ position: "relative", width: 24, height: 26, border: `1px solid ${C.border}`, borderRadius: 4, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer", background: "#fff" }}>
                 <span style={{ fontSize: 12, fontWeight: 900, color: block.color || "#000" }}>A</span>
-                <input type="color" value={block.color || "#000000"} onChange={(e) => updateBlock(bKey, { color: e.target.value })} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} />
+                <input type="color" value={block.color || "#000000"} onChange={(e) => {
+                  const updatedBlocks = { ...blocks, [bKey]: { ...block, color: e.target.value } };
+                  setBlocks(updatedBlocks);
+                  pushSnapshot({ ...getSnapshot(), blocks: updatedBlocks });
+                }} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer" }} />
               </label>
-              {["left", "center", "right"].map((a) => (
-                <button key={a} onClick={() => updateBlock(bKey, { align: a })} style={{ width: 22, height: 22, border: "1px solid " + (block.align === a ? C.accent : C.border), borderRadius: 3, fontSize: 9, background: block.align === a ? C.accentLight : "#fff", cursor: "pointer", color: C.text }}>{a[0].toUpperCase()}</button>
-              ))}
             </>
           )}
         </div>
-        <input type="range" min={0} max={400} value={Math.min(block.y, 400)} onChange={(e) => updateBlock(bKey, { y: parseInt(e.target.value) })} style={{ width: "100%", marginTop: 4, accentColor: sectionColor }} title="Vertical position" />
-        {bKey === "resultsTable" && (
-          <div style={{ marginTop: 6 }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 2 }}>
-              <span style={{ fontSize: 10, fontWeight: 600, color: C.muted }}>Row Spacing</span>
-              <span style={{ fontSize: 9, color: C.faint }}>{(block.rowSpacing || 1.6).toFixed(1)}mm</span>
+
+        {/* Table Row Spacing Control Slider */}
+        {isResultsTable && (
+          <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 3 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10, color: C.muted, fontWeight: 600 }}>
+              <span>Table Row Spacing:</span>
+              <span style={{ fontFamily: "monospace", color: C.accent, fontWeight: 700 }}>{block.rowSpacing || 1.4}</span>
             </div>
-            <input type="range" min={0.5} max={5} step={0.1} value={block.rowSpacing || 1.6} onChange={(e) => updateBlock(bKey, { rowSpacing: parseFloat(e.target.value) })} style={{ width: "100%", accentColor: sectionColor }} />
-            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 8, color: C.faint }}><span>Tight</span><span>Spacious</span></div>
+            <input
+              type="range"
+              min="0.5"
+              max="3.0"
+              step="0.1"
+              value={block.rowSpacing || 1.4}
+              onChange={(e) => {
+                const val = parseFloat(e.target.value);
+                setBlocks({ ...blocks, resultsTable: { ...block, rowSpacing: val } });
+              }}
+              onMouseUp={() => pushSnapshot()}
+              style={{ width: "100%", accentColor: sectionColor }}
+            />
           </div>
         )}
+
+        <input type="range" min={0} max={650} value={Math.min(block.y, 650)} onChange={(e) => {
+          const updatedBlocks = { ...blocks, [bKey]: { ...block, y: parseInt(e.target.value) } };
+          setBlocks(updatedBlocks);
+        }} onMouseUp={() => pushSnapshot()} style={{ width: "100%", marginTop: 6, accentColor: sectionColor }} />
       </div>
     );
   };
-
-  const sampleLines = [
-    { testName: "Sample Test 1", value: "5.2", unit: "mg/dL", normalRange: "3.5-7.0", flag: "", group: "Lipid Profile" },
-    { testName: "Sample Test 2", value: "142", unit: "mmol/L", normalRange: "136-145", flag: "", group: "Lipid Profile" },
-    { testName: "Sample Test 3", value: "3.1", unit: "g/dL", normalRange: "3.5-5.5", flag: "LO", group: "Electrolytes" },
-  ];
 
   const PBlock = ({ bKey, children }) => {
     const b = blocks[bKey];
@@ -363,6 +519,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
           setSelBlock(bKey);
           setSelImg(null);
           setSelTxt(null);
+          setSelSig(null);
           setDrag({ type: "block", id: bKey, startY: e.clientY, origY: b.y });
         }}
         onClick={(e) => {
@@ -370,6 +527,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
           setSelBlock(bKey);
           setSelImg(null);
           setSelTxt(null);
+          setSelSig(null);
         }}
         style={{
           position: "absolute",
@@ -386,224 +544,225 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
         }}
       >
         {children}
-        {isSel && (
-          <div style={{ position: "absolute", left: -18, top: "50%", transform: "translateY(-50%)", fontSize: 10, color: sectionColor, cursor: "ns-resize", userSelect: "none" }}>
-            ⠿
-          </div>
-        )}
       </div>
     );
   };
+
+  const sigGroupFontSize = blocks.signatures.fontSize || 8;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
         <button onClick={onBack} style={{ ...Btn("ghost"), fontSize: 12 }}>← Back</button>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{sLabel} — Template</div>
+        <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 12 }}>
+          <div style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{sLabel} — Template Editor</div>
+          
+          {/* Precise Undo / Redo Controls */}
+          <div style={{ display: "flex", gap: 4 }}>
+            <button
+              onClick={handleUndo}
+              disabled={historyIdx <= 0}
+              style={Btn("ghost", { height: 28, padding: "0 10px", fontSize: 11, opacity: historyIdx <= 0 ? 0.4 : 1 })}
+              title="Undo (Ctrl + Z)"
+            >
+              ↩ Undo
+            </button>
+            <button
+              onClick={handleRedo}
+              disabled={historyIdx >= history.length - 1}
+              style={Btn("ghost", { height: 28, padding: "0 10px", fontSize: 11, opacity: historyIdx >= history.length - 1 ? 0.4 : 1 })}
+              title="Redo (Ctrl + Y)"
+            >
+              ↪ Redo
+            </button>
+          </div>
         </div>
+
         <button onClick={reset} style={{ padding: "5px 12px", border: `1px solid ${C.border}`, background: "#fff", borderRadius: 6, color: C.muted, fontWeight: 600, fontSize: 11, cursor: "pointer" }}>
           Reset
         </button>
         <button onClick={save} style={{ padding: "5px 16px", background: sectionColor, border: "none", borderRadius: 6, color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
-          {flash ? (tplKey === "_master" ? "✓ Applied to All" : "✓ Saved") : (tplKey === "_master" ? "Save & Apply to All" : "Save Template")}
+          {flash ? "✓ Saved" : "Save Template"}
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "300px 1fr", gap: 12, alignItems: "start" }}>
-        {/* LEFT CONTROLS */}
+      <div style={{ display: "grid", gridTemplateColumns: "310px 1fr", gap: 12, alignItems: "start" }}>
+        {/* LEFT CONTROL PANEL */}
         <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: "calc(100vh - 140px)", overflowY: "auto", overflowX: "hidden", paddingRight: 4 }}>
-          {/* Section Color */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Section Color</div>
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(9,1fr)", gap: 3 }}>
-                {PRESET_COLORS.map((c) => {
-                  const taken = usedColors.includes(c);
-                  return (
-                    <div
-                      key={c}
-                      onClick={() => !taken && setSectionColor(c)}
-                      style={{
-                        width: "100%",
-                        paddingBottom: "100%",
-                        borderRadius: 4,
-                        background: c,
-                        cursor: taken ? "not-allowed" : "pointer",
-                        border: sectionColor === c ? "2.5px solid #111" : "2px solid transparent",
-                        opacity: taken ? 0.2 : 1,
-                        boxSizing: "border-box",
-                      }}
-                      title={taken ? "Used" : c}
-                    />
-                  );
-                })}
-              </div>
-              <div style={{ marginTop: 6, display: "flex", alignItems: "center", gap: 6 }}>
-                <input type="color" value={sectionColor} onChange={(e) => setSectionColor(e.target.value)} style={{ width: 28, height: 20, border: `1px solid ${C.border}`, borderRadius: 3, cursor: "pointer" }} />
-                <span style={{ fontSize: 10, fontFamily: "monospace", color: C.faint }}>{sectionColor}</span>
-              </div>
+          
+          {/* Color Wheel & Hex Picker */}
+          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 8 }}>Section Color & Theme</div>
+            
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 10 }}>
+              <input type="color" value={sectionColor} onChange={(e) => {
+                setSectionColor(e.target.value);
+                pushSnapshot({ ...getSnapshot(), sectionColor: e.target.value });
+              }} style={{ width: 36, height: 32, border: `1px solid ${C.border}`, borderRadius: 6, cursor: "pointer", background: "#fff", padding: 2 }} title="Choose Custom Color Wheel" />
+              <input type="text" value={sectionColor} onChange={(e) => {
+                setSectionColor(e.target.value);
+                pushSnapshot({ ...getSnapshot(), sectionColor: e.target.value });
+              }} placeholder="#2563EB" style={inp({ flex: 1, height: 32, fontSize: 12, fontWeight: 700, fontFamily: "monospace" })} />
             </div>
-          </div>
 
-          {/* Block Sliders & Font Controls */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>
-                Content Blocks <span style={{ fontSize: 9, color: C.faint, fontWeight: 400 }}>— drag on preview or use sliders</span>
-              </div>
-              <BlockSettings bKey="clinicHeader" label="Clinic Name" block={blocks.clinicHeader} />
-              <BlockSettings bKey="deptLabel" label="Department Label" block={blocks.deptLabel} />
-              {showAddress && <BlockSettings bKey="addressLine" label="Address" block={blocks.addressLine} />}
-              {showPhone && <BlockSettings bKey="phoneLine" label="Phone" block={blocks.phoneLine} />}
-              <BlockSettings bKey="reportTitle" label="Report Title" block={blocks.reportTitle} />
-              <BlockSettings bKey="patientInfo" label="Patient Info" block={blocks.patientInfo} />
-              <BlockSettings bKey="resultsTable" label="Results Table" block={blocks.resultsTable} />
-              <BlockSettings bKey="signatures" label="Signatures" block={blocks.signatures} />
-            </div>
-          </div>
-
-          {/* Header Text Overrides */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Header Text</div>
-              {[
-                ["Clinic Name", "cn", clinicName, setClinicName],
-                ["Dept Label", "dn", deptNameOvr, setDeptNameOvr],
-                ["Address", "ad", addressOvr, setAddressOvr],
-                ["Phone", "ph", phoneOvr, setPhoneOvr],
-                ["Report Title", "rt", reportTitleVal, setReportTitleVal],
-              ].map(([l, k, v, s]) => (
-                <div key={k} style={{ marginBottom: 4 }}>
-                  <div style={{ fontSize: 9, fontWeight: 600, color: C.faint }}>{l}</div>
-                  <input value={v} onChange={(e) => s(e.target.value)} placeholder="Default" style={{ width: "100%", padding: "4px 6px", border: `1px solid ${C.border}`, borderRadius: 4, fontSize: 10, fontFamily: "inherit" }} />
-                </div>
-              ))}
-              <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
-                {[
-                  ["Address", showAddress, setShowAddress],
-                  ["Phone", showPhone, setShowPhone],
-                ].map(([l, v, s]) => (
-                  <label key={l} style={{ fontSize: 10, display: "flex", alignItems: "center", gap: 3, cursor: "pointer" }}>
-                    <input type="checkbox" checked={v} onChange={(e) => s(e.target.checked)} style={{ accentColor: sectionColor }} />
-                    {l}
-                  </label>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Patient Info Fields */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 4 }}>Patient Info Fields</div>
-              {allPF.map((f) => (
-                <label key={f.id} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, cursor: "pointer", padding: "1px 0" }}>
-                  <input type="checkbox" checked={patientFields.includes(f.id)} onChange={(e) => setPatientFields((p) => (e.target.checked ? [...p, f.id] : p.filter((x) => x !== f.id)))} style={{ accentColor: sectionColor }} />
-                  {f.label}
-                </label>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(9,1fr)", gap: 3 }}>
+              {PRESET_COLORS.map((c) => (
+                <div
+                  key={c}
+                  onClick={() => {
+                    setSectionColor(c);
+                    pushSnapshot({ ...getSnapshot(), sectionColor: c });
+                  }}
+                  style={{
+                    width: "100%",
+                    paddingBottom: "100%",
+                    borderRadius: 4,
+                    background: c,
+                    cursor: "pointer",
+                    border: sectionColor === c ? "2.5px solid #111" : "2px solid transparent",
+                    boxSizing: "border-box"
+                  }}
+                  title={c}
+                />
               ))}
             </div>
           </div>
 
-          {/* Signatories */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Signatories</div>
-              {sigs.map((sig, i) => (
-                <div key={i} style={{ display: "flex", gap: 4, alignItems: "center", marginBottom: 4 }}>
-                  <input value={sig.role} onChange={(e) => { const n = [...sigs]; n[i] = { ...n[i], role: e.target.value }; setSigs(n); }} style={{ flex: 1, padding: "3px 6px", border: `1px solid ${C.border}`, borderRadius: 3, fontSize: 10 }} />
-                  <input value={sig.field} onChange={(e) => { const n = [...sigs]; n[i] = { ...n[i], field: e.target.value }; setSigs(n); }} placeholder="field" style={{ width: 60, padding: "3px 6px", border: `1px solid ${C.border}`, borderRadius: 3, fontSize: 9, fontFamily: "monospace" }} />
-                  <label style={{ fontSize: 8, display: "flex", alignItems: "center", gap: 2, cursor: "pointer" }}>
-                    <input type="checkbox" checked={sig.showLic} onChange={(e) => { const n = [...sigs]; n[i] = { ...n[i], showLic: e.target.checked }; setSigs(n); }} style={{ width: 10, height: 10 }} />
-                    Lic
-                  </label>
-                  <button onClick={() => setSigs(sigs.filter((_, j) => j !== i))} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontSize: 12, fontWeight: 700 }}>×</button>
-                </div>
-              ))}
-              <button onClick={() => setSigs([...sigs, { role: "New Role", field: "sig", showLic: true }])} style={{ fontSize: 10, color: sectionColor, background: "none", border: `1px dashed ${sectionColor}40`, borderRadius: 4, padding: "3px 8px", cursor: "pointer", fontWeight: 600, width: "100%" }}>
-                + Add Signatory
+          {/* Add Custom Text & Upload Photo Buttons */}
+          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12, display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontWeight: 700, fontSize: 12, color: C.text }}>Custom Text & Floating Images</div>
+            <input ref={floatFileRef} type="file" accept="image/*" onChange={handleFloatImageUpload} style={{ display: "none" }} />
+            
+            <div style={{ display: "flex", gap: 8 }}>
+              <button onClick={() => {
+                const updatedTxts = [...floatTexts, { id: "ft_" + uid(), text: "Custom Label", x: 40, y: 110, fontSize: 11, bold: false, color: "#000000" }];
+                setFloatTexts(updatedTxts);
+                pushSnapshot({ ...getSnapshot(), floatTexts: updatedTxts });
+              }} style={{ flex: 1, fontSize: 11, color: C.accent, background: C.accentLight, border: `1px solid ${C.accentMid}`, borderRadius: 6, padding: "6px 0", cursor: "pointer", fontWeight: 700 }}>
+                + Add Custom Text
+              </button>
+              <button onClick={() => floatFileRef.current?.click()} style={{ flex: 1, fontSize: 11, color: "#0d9488", background: "#f0fdf4", border: "1px solid #99f6e4", borderRadius: 6, padding: "6px 0", cursor: "pointer", fontWeight: 700 }}>
+                + Upload Photo
               </button>
             </div>
+
+            {/* Custom Text Settings */}
+            {floatTexts.map((ft) => (
+              <div key={ft.id} onClick={() => { setSelTxt(ft.id); setSelImg(null); setSelBlock(null); setSelSig(null); }} style={{ padding: 6, background: selTxt === ft.id ? C.accentLight : C.surface, borderRadius: 6, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <input value={ft.text} onChange={(e) => {
+                    const val = e.target.value;
+                    const updated = floatTexts.map((t) => (t.id === ft.id ? { ...t, text: val } : t));
+                    setFloatTexts(updated);
+                  }} onBlur={() => pushSnapshot()} style={inp({ flex: 1, height: 26, fontSize: 11 })} />
+                  <button onClick={() => {
+                    const updated = floatTexts.filter((t) => t.id !== ft.id);
+                    setFloatTexts(updated);
+                    pushSnapshot({ ...getSnapshot(), floatTexts: updated });
+                  }} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontSize: 14, fontWeight: 700 }}>×</button>
+                </div>
+                <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                  <select value={ft.fontSize || 11} onChange={(e) => {
+                    const sz = parseInt(e.target.value, 10);
+                    const updated = floatTexts.map((t) => (t.id === ft.id ? { ...t, fontSize: sz } : t));
+                    setFloatTexts(updated);
+                    pushSnapshot({ ...getSnapshot(), floatTexts: updated });
+                  }} style={inp({ width: 60, height: 24, fontSize: 10 })}>
+                    {FONT_SIZES.map((sz) => <option key={sz} value={sz}>{sz} pt</option>)}
+                  </select>
+                  <input type="color" value={ft.color || "#000000"} onChange={(e) => {
+                    const col = e.target.value;
+                    const updated = floatTexts.map((t) => (t.id === ft.id ? { ...t, color: col } : t));
+                    setFloatTexts(updated);
+                    pushSnapshot({ ...getSnapshot(), floatTexts: updated });
+                  }} style={{ width: 22, height: 22, border: `1px solid ${C.border}`, borderRadius: 3, cursor: "pointer" }} />
+                  <button onClick={() => {
+                    const updated = floatTexts.map((t) => (t.id === ft.id ? { ...t, bold: !t.bold } : t));
+                    setFloatTexts(updated);
+                    pushSnapshot({ ...getSnapshot(), floatTexts: updated });
+                  }} style={{ width: 22, height: 22, border: `1px solid ${C.border}`, borderRadius: 3, fontWeight: 900, fontSize: 10, background: ft.bold ? C.accentLight : "#fff" }}>B</button>
+                </div>
+              </div>
+            ))}
+
+            {/* Custom Image Settings */}
+            {floatImages.map((img) => (
+              <div key={img.id} onClick={() => { setSelImg(img.id); setSelTxt(null); setSelBlock(null); setSelSig(null); }} style={{ padding: 6, background: selImg === img.id ? "#f5f3ff" : C.surface, borderRadius: 6, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 4 }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <img src={img.src} style={{ width: 24, height: 18, objectFit: "contain", borderRadius: 3, border: `1px solid ${C.border}` }} alt="" />
+                  <span style={{ flex: 1, fontSize: 11, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{img.label || "Image"}</span>
+                  <button onClick={() => deleteFloatImg(img.id)} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontSize: 14, fontWeight: 700 }}>×</button>
+                </div>
+                <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                  <span style={{ fontSize: 9, color: C.muted }}>Opacity:</span>
+                  <input type="range" min="0.1" max="1" step="0.05" value={img.opacity ?? 1} onChange={(e) => { updateFloatImg(img.id, { opacity: parseFloat(e.target.value) }); }} onMouseUp={() => pushSnapshot()} style={{ flex: 1, accentColor: "#7c3aed" }} />
+                </div>
+              </div>
+            ))}
           </div>
 
-          {/* Floating Images & Text */}
-          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, boxShadow: "0 1px 4px rgba(15,45,74,.06)" }}>
-            <div style={{ padding: "10px 12px" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Floating Images & Text</div>
-              <input ref={floatFileRef} type="file" accept="image/*" onChange={handleFloatImageUpload} style={{ display: "none" }} />
-              <div style={{ display: "flex", gap: 4, marginBottom: 6 }}>
-                <button onClick={() => floatFileRef.current?.click()} style={{ flex: 1, fontSize: 10, color: "#7c3aed", background: "#f5f3ff", border: "1px solid #c4b5fd", borderRadius: 4, padding: "4px 0", cursor: "pointer", fontWeight: 600 }}>+ Image</button>
-                <button onClick={() => setFloatTexts((p) => [...p, { id: "ft_" + uid(), text: "Text", x: 40, y: 100, fontSize: 12, bold: false, color: "#000000" }])} style={{ flex: 1, fontSize: 10, color: "#0369a1", background: "#f0f9ff", border: "1px solid #7dd3fc", borderRadius: 4, padding: "4px 0", cursor: "pointer", fontWeight: 600 }}>+ Text</button>
-              </div>
-              {floatImages.map((img) => (
-                <div key={img.id} onClick={() => { setSelImg(img.id); setSelTxt(null); setSelBlock(null); }} style={{ display: "flex", alignItems: "center", gap: 4, padding: "3px 4px", borderRadius: 3, cursor: "pointer", background: selImg === img.id ? "#f5f3ff" : "transparent", marginBottom: 2, fontSize: 9 }}>
-                  <img src={img.src} style={{ width: 20, height: 14, objectFit: "contain", borderRadius: 2, border: `1px solid ${C.border}` }} alt="" />
-                  <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.text }}>{img.label || "Img"}</span>
-                  <label title="Behind text" style={{ display: "flex", alignItems: "center", gap: 1, cursor: "pointer", color: img.behindText ? "#7c3aed" : C.faint }}>
-                    <input type="checkbox" checked={!!img.behindText} onChange={(e) => { e.stopPropagation(); updateFloatImg(img.id, { behindText: e.target.checked }); }} style={{ width: 9, height: 9 }} />
-                    Bh
-                  </label>
-                  <button onClick={(e) => { e.stopPropagation(); deleteFloatImg(img.id); }} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontWeight: 700 }}>×</button>
+          {/* Block Controls */}
+          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Content Block Controls</div>
+            <BlockSettings bKey="clinicHeader" label="Clinic Name" block={blocks.clinicHeader} />
+            <BlockSettings bKey="deptLabel" label="Department Label" block={blocks.deptLabel} />
+            {showAddress && <BlockSettings bKey="addressLine" label="Address" block={blocks.addressLine} />}
+            {showPhone && <BlockSettings bKey="phoneLine" label="Phone" block={blocks.phoneLine} />}
+            <BlockSettings bKey="reportTitle" label="Report Title" block={blocks.reportTitle} />
+            <BlockSettings bKey="patientInfo" label="Patient Info Table" block={blocks.patientInfo} />
+            <BlockSettings bKey="resultsTable" label="Results Table" block={blocks.resultsTable} />
+            <BlockSettings bKey="signatures" label="Grouped Signatures Block" block={blocks.signatures} />
+          </div>
+
+          {/* Signatories List Controls (Grouped, top labels removed) */}
+          <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Signatories in Block ({sigs.length})</div>
+            {sigs.map((s, i) => {
+              const sigId = s.id || `sig_${i}`;
+              return (
+                <div key={sigId} onClick={() => { setSelSig(sigId); setSelBlock("signatures"); setSelTxt(null); setSelImg(null); }} style={{ padding: 8, background: selSig === sigId ? C.accentLight : C.surface, borderRadius: 6, border: `1px solid ${C.border}`, marginBottom: 8, display: "flex", flexDirection: "column", gap: 6 }}>
+                  <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <input value={s.role || ""} onChange={(e) => {
+                      const n = [...sigs]; n[i] = { ...n[i], role: e.target.value }; setSigs(n);
+                    }} onBlur={() => pushSnapshot()} placeholder="Role Title" style={inp({ flex: 1, height: 26, fontSize: 11, fontWeight: 700 })} />
+                    <input value={s.field || ""} onChange={(e) => {
+                      const n = [...sigs]; n[i] = { ...n[i], field: e.target.value }; setSigs(n);
+                    }} onBlur={() => pushSnapshot()} placeholder="field" style={inp({ width: 75, height: 26, fontSize: 9, fontFamily: "monospace" })} />
+                    <button onClick={() => {
+                      const updated = sanitizeSigs(sigs.filter((_, j) => j !== i));
+                      setSigs(updated);
+                      pushSnapshot({ ...getSnapshot(), sigs: updated });
+                    }} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontSize: 14, fontWeight: 700 }}>✕</button>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                    <label style={{ fontSize: 9, color: C.muted, display: "flex", alignItems: "center", gap: 3, cursor: "pointer" }}>
+                      <input type="checkbox" checked={s.showLic !== false} onChange={(e) => {
+                        const n = [...sigs]; n[i] = { ...n[i], showLic: e.target.checked };
+                        setSigs(n);
+                        pushSnapshot({ ...getSnapshot(), sigs: n });
+                      }} /> Lic No.
+                    </label>
+                  </div>
                 </div>
-              ))}
-              {floatTexts.map((ft) => (
-                <div key={ft.id} onClick={() => { setSelTxt(ft.id); setSelImg(null); setSelBlock(null); }} style={{ display: "flex", alignItems: "center", gap: 4, padding: "3px 4px", borderRadius: 3, cursor: "pointer", background: selTxt === ft.id ? "#f0f9ff" : "transparent", marginBottom: 2, fontSize: 9 }}>
-                  <span style={{ flex: 1, color: ft.color || C.text, fontWeight: ft.bold ? 700 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{ft.text || "(empty)"}</span>
-                  <button onClick={(e) => { e.stopPropagation(); setFloatTexts((p) => p.filter((t) => t.id !== ft.id)); if (selTxt === ft.id) setSelTxt(null); }} style={{ background: "none", border: "none", color: C.danger, cursor: "pointer", fontWeight: 700 }}>×</button>
-                </div>
-              ))}
-              {selImg && floatImages.find((i) => i.id === selImg) && (
-                (() => {
-                  const img = floatImages.find((i) => i.id === selImg);
-                  return (
-                    <div style={{ padding: 6, background: "#faf5ff", borderRadius: 4, border: "1px solid #e9d5ff", marginTop: 4 }}>
-                      <div style={{ display: "flex", gap: 3, marginBottom: 3 }}>
-                        {[
-                          ["X", img.x, "x"],
-                          ["Y", img.y, "y"],
-                          ["W", img.width, "width"],
-                          ["H", img.height, "height"],
-                        ].map(([l, v, k]) => (
-                          <div key={k} style={{ flex: 1 }}>
-                            <div style={{ fontSize: 7, fontWeight: 700, color: "#7c3aed" }}>{l}</div>
-                            <input type="number" value={Math.round(v)} onChange={(e) => updateFloatImg(img.id, { [k]: parseFloat(e.target.value) || 0 })} style={{ width: "100%", padding: "1px 2px", border: "1px solid #e0d5f0", borderRadius: 2, fontSize: 9, fontFamily: "monospace" }} />
-                          </div>
-                        ))}
-                      </div>
-                      <div style={{ fontSize: 7, color: "#7c3aed", fontWeight: 700 }}>Opacity {Math.round((img.opacity ?? 1) * 100)}%</div>
-                      <input type="range" min="0.05" max="1" step="0.05" value={img.opacity ?? 1} onChange={(e) => updateFloatImg(img.id, { opacity: parseFloat(e.target.value) })} style={{ width: "100%", accentColor: "#7c3aed" }} />
-                    </div>
-                  );
-                })()
-              )}
-              {selTxt && floatTexts.find((t) => t.id === selTxt) && (
-                (() => {
-                  const ft = floatTexts.find((t) => t.id === selTxt);
-                  const up = (u) => setFloatTexts((p) => p.map((t) => (t.id === ft.id ? { ...t, ...u } : t)));
-                  return (
-                    <div style={{ padding: 6, background: "#f0f9ff", borderRadius: 4, border: "1px solid #bae6fd", marginTop: 4 }}>
-                      <input value={ft.text} onChange={(e) => up({ text: e.target.value })} style={{ width: "100%", padding: "3px 5px", border: "1px solid #bae6fd", borderRadius: 3, fontSize: 10, marginBottom: 3 }} />
-                      <div style={{ display: "flex", gap: 3, alignItems: "center" }}>
-                        <input type="number" value={ft.fontSize || 12} min={6} max={48} onChange={(e) => up({ fontSize: parseInt(e.target.value) || 12 })} style={{ width: 36, padding: "1px 2px", border: "1px solid #bae6fd", borderRadius: 2, fontSize: 9 }} />
-                        <input type="color" value={ft.color || "#000"} onChange={(e) => up({ color: e.target.value })} style={{ width: 20, height: 18, border: "1px solid #bae6fd", borderRadius: 2, cursor: "pointer" }} />
-                        <button onClick={() => up({ bold: !ft.bold })} style={{ width: 20, height: 18, border: "1px solid " + (ft.bold ? C.accent : "#bae6fd"), borderRadius: 2, fontWeight: 900, fontSize: 10, background: ft.bold ? C.accentLight : "#fff", cursor: "pointer" }}>B</button>
-                      </div>
-                    </div>
-                  );
-                })()
-              )}
-            </div>
+              );
+            })}
+            <button onClick={() => {
+              const updated = sanitizeSigs([...sigs, { id: "sig_" + uid(), label: "", role: "Validator / QC", field: "validatedBy", showLic: true, y: 520, fontSize: 8 }]);
+              setSigs(updated);
+              pushSnapshot({ ...getSnapshot(), sigs: updated });
+            }} style={{ fontSize: 11, color: C.accent, background: C.accentLight, border: `1px dashed ${C.accentMid}`, borderRadius: 6, padding: "6px 0", cursor: "pointer", fontWeight: 700, width: "100%" }}>
+              + Add Signatory Line
+            </button>
           </div>
         </div>
 
-        {/* RIGHT LIVE CANVAS PREVIEW */}
+        {/* RIGHT 1:1 PAPER CANVAS PREVIEW */}
         <div>
           <div style={{ fontSize: 9, fontWeight: 700, color: C.faint, textTransform: "uppercase", letterSpacing: ".07em", marginBottom: 4 }}>
-            Live Preview — drag blocks to reposition · Legal Page 8.5″ × 14″ (content prints in top half only)
+            1:1 Live Paper Preview — Drag blocks directly on paper to position
           </div>
           <div
-            onClick={() => { setSelBlock(null); setSelImg(null); setSelTxt(null); }}
+            onClick={() => { setSelBlock(null); setSelImg(null); setSelTxt(null); setSelSig(null); }}
             style={{
               background: "#fff",
               border: `1px solid ${C.border}`,
@@ -616,59 +775,19 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               overflow: "hidden",
               fontFamily: "'Times New Roman',Times,serif",
               color: "#111",
+              willChange: "transform",
             }}
           >
-            {/* Bottom Half Fold Area Indicator */}
-            <div style={{ position: "absolute", left: 0, right: 0, top: 412, bottom: 0, background: "repeating-linear-gradient(45deg,transparent,transparent 4px,rgba(0,0,0,.03) 4px,rgba(0,0,0,.03) 8px)", zIndex: 0, pointerEvents: "none" }} />
-            <div style={{ position: "absolute", left: 0, right: 0, top: 412, borderTop: "2px dashed #ccc", zIndex: 1, pointerEvents: "none" }} />
-            <div style={{ position: "absolute", right: 6, top: 416, fontSize: 8, color: "#bbb", pointerEvents: "none", zIndex: 1 }}>
-              ✂ --- 1:1 HALF PAGE CUT / FOLD LINE (177.8mm) ---
+            {/* 1:1 Legal Half-Page Fold / Cut Line Indicator */}
+            <div style={{ position: "absolute", left: 0, right: 0, top: 412, borderTop: "2px dashed #2563eb", zIndex: 10, pointerEvents: "none" }} />
+            <div style={{ position: "absolute", right: 8, top: 416, fontSize: 9, fontWeight: 700, color: "#2563eb", pointerEvents: "none", zIndex: 10, background: "#eff6ff", padding: "2px 6px", borderRadius: 4, border: "1px solid #bfdbfe" }}>
+              ✂ 1:1 HALF-PAGE FOLD / CUT LINE (177.8mm)
             </div>
 
-            {/* Floating Images (Behind Text) */}
-            {floatImages.filter((fi) => fi.behindText).map((img) => {
-              const isSel = selImg === img.id;
-              return (
-                <div
-                  key={img.id}
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    setSelImg(img.id);
-                    setSelTxt(null);
-                    setSelBlock(null);
-                    setDrag({ type: "img", id: img.id, startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y });
-                  }}
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    position: "absolute",
-                    left: img.x,
-                    top: img.y,
-                    width: img.width,
-                    height: img.height,
-                    zIndex: 0,
-                    cursor: "grab",
-                    opacity: img.opacity ?? 1,
-                    border: isSel ? "2px solid #7c3aed" : "2px solid transparent",
-                    boxSizing: "border-box",
-                    userSelect: "none",
-                  }}
-                >
-                  <img src={img.src} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} alt="" />
-                  {isSel && (
-                    <>
-                      <div onClick={(e) => { e.stopPropagation(); deleteFloatImg(img.id); }} style={{ position: "absolute", top: -8, right: -8, width: 16, height: 16, borderRadius: "50%", background: C.danger, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, fontWeight: 900, cursor: "pointer" }}>×</div>
-                      <div onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setDrag({ type: "resize", id: img.id, startX: e.clientX, startY: e.clientY, origW: img.width, origH: img.height }); }} style={{ position: "absolute", bottom: -4, right: -4, width: 8, height: 8, background: "#7c3aed", borderRadius: 1, cursor: "nwse-resize" }} />
-                    </>
-                  )}
-                </div>
-              );
-            })}
-
-            {/* Rendered Content Blocks */}
+            {/* Header Blocks */}
             <PBlock bKey="clinicHeader">
               <div style={{ textAlign: blocks.clinicHeader.align, fontSize: blocks.clinicHeader.fontSize, fontWeight: blocks.clinicHeader.bold ? 800 : 400, color: blocks.clinicHeader.color }}>
-                {clinicName || hospital?.name || "BAIS DISTRICT HOSPITAL"}
+                {clinicName || hospital?.name || "CLINICAL LABORATORY"}
               </div>
             </PBlock>
 
@@ -700,97 +819,124 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               </div>
             </PBlock>
 
+            {/* 1:1 Patient Info Table Canvas Preview */}
             <PBlock bKey="patientInfo">
-              <table style={{ width: "100%", fontSize: blocks.patientInfo.fontSize || 10, borderCollapse: "collapse" }}>
-                <tbody>
-                  {Array.from({ length: Math.ceil(patientFields.length / 2) }).map((_, i) => {
-                    const f1 = allPF.find((f) => f.id === patientFields[i * 2]);
-                    const f2 = allPF.find((f) => f.id === patientFields[i * 2 + 1]);
-                    return (
-                      <tr key={i}>
-                        {f1 && (
-                          <>
-                            <td style={{ padding: "1px 0", color: "#666", width: "22%" }}>{f1.label}:</td>
-                            <td style={{ padding: "1px 0", fontWeight: 700 }}>{"{"}{f1.id}{"}"}</td>
-                          </>
-                        )}
-                        {f2 && (
-                          <>
-                            <td style={{ padding: "1px 0", color: "#666", width: "22%" }}>{f2.label}:</td>
-                            <td style={{ padding: "1px 0", fontWeight: 700 }}>{"{"}{f2.id}{"}"}</td>
-                          </>
-                        )}
-                        {!f2 && f1 && (
-                          <>
-                            <td />
-                            <td />
-                          </>
-                        )}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </PBlock>
-
-            <PBlock bKey="resultsTable">
-              <table style={{ width: "100%", borderCollapse: "collapse", fontSize: blocks.resultsTable.fontSize || 9 }}>
-                <thead>
-                  <tr style={{ background: `rgb(${sc.join(",")})`, color: "#fff" }}>
-                    <th style={{ padding: "3px 6px", textAlign: "left", fontSize: 7 }}>TEST</th>
-                    <th style={{ padding: "3px 6px", textAlign: "center", fontSize: 7 }}>RESULT</th>
-                    <th style={{ padding: "3px 6px", textAlign: "center", fontSize: 7 }}>UNIT</th>
-                    <th style={{ padding: "3px 6px", textAlign: "center", fontSize: 7 }}>NORMAL</th>
-                    <th style={{ padding: "3px 6px", textAlign: "center", fontSize: 7 }}>FLAG</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {(() => {
-                    const rsPx = (blocks.resultsTable.rowSpacing || 1.6) * 2.5;
-                    let lastGrp = "";
-                    return sampleLines.map((l, i) => {
-                      const rows = [];
-                      if (l.group && l.group !== lastGrp) {
-                        rows.push(
-                          <tr key={"g_" + i}>
-                            <td colSpan={5} style={{ padding: `${rsPx + 2}px 6px ${rsPx * 0.3}px 2px`, fontSize: blocks.resultsTable.fontSize || 9, fontWeight: 700, color: `rgb(${sc.join(",")})` }}>
-                              {l.group}
-                            </td>
-                          </tr>
-                        );
-                        lastGrp = l.group;
-                      }
-                      rows.push(
-                        <tr key={i} style={{ borderBottom: "1px solid #eee" }}>
-                          <td style={{ padding: `${rsPx}px 6px ${rsPx}px ${l.group ? "14px" : "6px"}`, fontSize: blocks.resultsTable.fontSize ? blocks.resultsTable.fontSize - 1 : 8 }}>{l.testName}</td>
-                          <td style={{ padding: `${rsPx}px 6px`, fontSize: blocks.resultsTable.fontSize ? blocks.resultsTable.fontSize - 1 : 8, textAlign: "center", fontWeight: 700, color: l.flag === "LO" ? "#1a6fb5" : "#111" }}>{l.value}</td>
-                          <td style={{ padding: `${rsPx}px 6px`, fontSize: (blocks.resultsTable.fontSize || 9) - 2, textAlign: "center", color: "#888" }}>{l.unit}</td>
-                          <td style={{ padding: `${rsPx}px 6px`, fontSize: (blocks.resultsTable.fontSize || 9) - 2, textAlign: "center", color: "#666" }}>{l.normalRange}</td>
-                          <td style={{ padding: `${rsPx}px 6px`, fontSize: (blocks.resultsTable.fontSize || 9) - 2, textAlign: "center", fontWeight: 700, color: l.flag === "LO" ? "#1a6fb5" : "#ccc" }}>{l.flag || ""}</td>
-                        </tr>
-                      );
-                      return rows;
-                    });
-                  })()}
-                </tbody>
-              </table>
-            </PBlock>
-
-            <PBlock bKey="signatures">
-              <div style={{ display: "flex", justifyContent: "space-around" }}>
-                {sigs.map((s, i) => (
-                  <div key={i} style={{ textAlign: "center" }}>
-                    <hr style={{ width: 80, margin: "0 auto 3px", border: "none", borderTop: "1px solid #333" }} />
-                    <div style={{ fontWeight: 700, fontSize: 8 }}>{"{"}{s.field}{"}"}</div>
-                    {s.showLic && <div style={{ fontSize: 6, color: "#999" }}>Lic. No. ___</div>}
-                    <div style={{ fontSize: 6, color: "#666" }}>{s.role}</div>
-                  </div>
-                ))}
+              <div style={{ fontSize: blocks.patientInfo.fontSize || 10, color: blocks.patientInfo.color || "#000" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                  <tbody>
+                    <tr>
+                      <td style={{ width: "18%", color: "#666" }}>Patient Name:</td>
+                      <td style={{ width: "32%", fontWeight: 700 }}>JUAN DELA CRUZ</td>
+                      <td style={{ width: "18%", color: "#666" }}>Date & Time:</td>
+                      <td style={{ width: "32%", fontWeight: 700 }}>Aug 12, 2026, 10:20 PM</td>
+                    </tr>
+                    <tr>
+                      <td style={{ color: "#666" }}>Age / Sex:</td>
+                      <td style={{ fontWeight: 700 }}>34y / Male</td>
+                      <td style={{ color: "#666" }}>Ward / Room:</td>
+                      <td style={{ fontWeight: 700 }}>OP</td>
+                    </tr>
+                    <tr>
+                      <td style={{ color: "#666" }}>Date of Birth:</td>
+                      <td style={{ fontWeight: 700 }}>Mar 15, 1992</td>
+                      <td style={{ color: "#666" }}>Physician:</td>
+                      <td style={{ fontWeight: 700 }}>DR. ANA MARIE B. RAGAY</td>
+                    </tr>
+                  </tbody>
+                </table>
               </div>
             </PBlock>
 
-            {/* Floating Images (In Front) */}
-            {floatImages.filter((fi) => !fi.behindText).map((img) => {
+            {/* 1:1 Results Table Canvas Preview */}
+            <PBlock bKey="resultsTable">
+              <div style={{ fontSize: blocks.resultsTable.fontSize || 9 }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: blocks.resultsTable.fontSize || 9 }}>
+                  <thead>
+                    <tr style={{ background: `rgb(${sc.join(",")})`, color: "#fff" }}>
+                      <th style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "left" }}>TEST PARAMETER</th>
+                      <th style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center" }}>RESULT VALUE</th>
+                      <th style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center" }}>UNIT</th>
+                      <th style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center" }}>REFERENCE RANGE</th>
+                      <th style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center" }}>FLAG</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr style={{ borderBottom: "1px solid #eee" }}>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px` }}>Hemoglobin</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", fontWeight: 700 }}>14.2</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", color: "#666" }}>g/dL</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", color: "#666" }}>12 – 17</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", fontWeight: 700 }}></td>
+                    </tr>
+                    <tr style={{ borderBottom: "1px solid #eee" }}>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px` }}>Hematocrit</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", fontWeight: 700 }}>42.5</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", color: "#666" }}>%</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", color: "#666" }}>37 – 51</td>
+                      <td style={{ padding: `${(blocks.resultsTable.rowSpacing || 1.4) * 2}px 6px`, textAlign: "center", fontWeight: 700 }}></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </PBlock>
+
+            {/* 1:1 UNIFIED GROUPED SIGNATURE BLOCK (Drags all signatories together as 1 group with uniform font size) */}
+            <div
+              onMouseDown={(e) => {
+                if (e.target.dataset?.noDrag) return;
+                e.preventDefault();
+                setSelBlock("signatures");
+                setSelImg(null);
+                setSelTxt(null);
+                setSelSig(null);
+                setDrag({ type: "sigGroup", startY: e.clientY, startX: e.clientX, origY: blocks.signatures.y });
+              }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setSelBlock("signatures");
+                setSelImg(null);
+                setSelTxt(null);
+                setSelSig(null);
+              }}
+              style={{
+                position: "absolute",
+                left: 20,
+                right: 20,
+                top: blocks.signatures.y,
+                cursor: drag?.type === "sigGroup" ? "grabbing" : "grab",
+                border: selBlock === "signatures" ? "1.5px dashed " + sectionColor : "1.5px dashed transparent",
+                borderRadius: 4,
+                padding: "4px 0",
+                background: selBlock === "signatures" ? "rgba(37,99,235,.03)" : "transparent",
+                zIndex: selBlock === "signatures" ? 10 : 3,
+                userSelect: "none"
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-around", alignItems: "flex-end", width: "100%" }}>
+                {sigs.map((s, i) => {
+                  const sigId = s.id || `sig_${i}`;
+                  return (
+                    <div
+                      key={sigId}
+                      style={{
+                        textAlign: "center",
+                        width: Math.floor(100 / sigs.length) + "%",
+                        padding: "0 4px"
+                      }}
+                    >
+                      <div style={{ borderTop: "1px solid #333", paddingTop: 3, marginTop: 12 }}>
+                        <div style={{ fontWeight: 700, fontSize: sigGroupFontSize, color: "#151e2d" }}>{"{"}{s.field}{"}"}</div>
+                        {s.showLic !== false && <div style={{ fontSize: sigGroupFontSize - 1, color: "#64748b" }}>Lic. No. ___</div>}
+                        <div style={{ fontSize: sigGroupFontSize - 1, color: "#64748b" }}>{s.role}</div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Floating Custom Images */}
+            {floatImages.map((img) => {
               const isSel = selImg === img.id;
               return (
                 <div
@@ -801,6 +947,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
                     setSelImg(img.id);
                     setSelTxt(null);
                     setSelBlock(null);
+                    setSelSig(null);
                     setDrag({ type: "img", id: img.id, startX: e.clientX, startY: e.clientY, origX: img.x, origY: img.y });
                   }}
                   onClick={(e) => e.stopPropagation()}
@@ -810,26 +957,19 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
                     top: img.y,
                     width: img.width,
                     height: img.height,
-                    zIndex: 10 + (isSel ? 50 : 0),
+                    zIndex: img.behindText ? 1 : 15,
                     cursor: "grab",
                     opacity: img.opacity ?? 1,
                     border: isSel ? "2px solid #7c3aed" : "2px solid transparent",
-                    boxSizing: "border-box",
-                    userSelect: "none",
+                    boxSizing: "border-box"
                   }}
                 >
                   <img src={img.src} draggable={false} style={{ width: "100%", height: "100%", objectFit: "contain", pointerEvents: "none" }} alt="" />
-                  {isSel && (
-                    <>
-                      <div onClick={(e) => { e.stopPropagation(); deleteFloatImg(img.id); }} style={{ position: "absolute", top: -8, right: -8, width: 16, height: 16, borderRadius: "50%", background: C.danger, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, fontWeight: 900, cursor: "pointer" }}>×</div>
-                      <div onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); setDrag({ type: "resize", id: img.id, startX: e.clientX, startY: e.clientY, origW: img.width, origH: img.height }); }} style={{ position: "absolute", bottom: -4, right: -4, width: 8, height: 8, background: "#7c3aed", borderRadius: 1, cursor: "nwse-resize" }} />
-                    </>
-                  )}
                 </div>
               );
             })}
 
-            {/* Floating Texts */}
+            {/* Floating Custom Texts */}
             {floatTexts.map((ft) => {
               const isSel = selTxt === ft.id;
               return (
@@ -841,6 +981,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
                     setSelTxt(ft.id);
                     setSelImg(null);
                     setSelBlock(null);
+                    setSelSig(null);
                     setDrag({ type: "txt", id: ft.id, startX: e.clientX, startY: e.clientY, origX: ft.x, origY: ft.y });
                   }}
                   onClick={(e) => e.stopPropagation()}
@@ -848,24 +989,17 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
                     position: "absolute",
                     left: ft.x,
                     top: ft.y,
-                    zIndex: 15 + (isSel ? 50 : 0),
+                    zIndex: 16,
                     cursor: "grab",
-                    userSelect: "none",
-                    fontSize: ft.fontSize || 12,
+                    fontSize: ft.fontSize || 11,
                     fontWeight: ft.bold ? 700 : 400,
                     color: ft.color || "#000",
                     whiteSpace: "nowrap",
                     border: isSel ? "1.5px dashed #0369a1" : "1.5px dashed transparent",
-                    padding: "1px 3px",
-                    borderRadius: 2,
+                    padding: "1px 3px"
                   }}
                 >
                   {ft.text || "Text"}
-                  {isSel && (
-                    <div onClick={(e) => { e.stopPropagation(); setFloatTexts((p) => p.filter((t) => t.id !== ft.id)); setSelTxt(null); }} style={{ position: "absolute", top: -8, right: -8, width: 14, height: 14, borderRadius: "50%", background: C.danger, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, fontWeight: 900, cursor: "pointer" }}>
-                      ×
-                    </div>
-                  )}
                 </div>
               );
             })}

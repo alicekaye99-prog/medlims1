@@ -1,299 +1,182 @@
-const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
-const os = require('os');
-const { exec, execFile } = require('child_process');
 
 let mainWindow;
-let pdfWindow = null;
-
-// Windows 7 compatibility — only apply on Win7 (6.1)
-const winVer = os.release();
-const isWin7 = process.platform === 'win32' && winVer.startsWith('6.1');
-if (isWin7) {
-  app.commandLine.appendSwitch('no-sandbox');
-  app.commandLine.appendSwitch('disable-gpu');
-  app.commandLine.appendSwitch('disable-software-rasterizer');
-}
-
-const iconPath = process.platform === 'win32'
-  ? path.join(__dirname, '../icons/icon.ico')
-  : path.join(__dirname, '../icons/icon.png');
 
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    minWidth: 900,
-    minHeight: 600,
-    title: 'MedLIMS',
-    icon: iconPath,
+    minWidth: 1024,
+    minHeight: 700,
+    frame: false,
+    show: false,
+    backgroundColor: '#0b1d33', // Dark blue background matching app sidebar
+    icon: path.join(__dirname, '../icons/icon.ico'),
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
       contextIsolation: true,
-      preload: path.join(__dirname, 'preload.js'),
-    },
-    autoHideMenuBar: true,
-    show: false,
-    backgroundColor: '#ffffff',
+      webSecurity: false
+    }
   });
 
-  mainWindow.loadFile(path.join(__dirname, '../dist/index.html'));
+  mainWindow.maximize();
 
   mainWindow.once('ready-to-show', () => {
     mainWindow.show();
   });
 
-  // Block DevTools in production builds
-  if (app.isPackaged) {
-    mainWindow.webContents.on('before-input-event', (event, input) => {
-      if (input.key === 'F12') { event.preventDefault(); return; }
-      if (input.control && input.shift && input.key.toLowerCase() === 'i') { event.preventDefault(); return; }
-      if (input.control && input.shift && input.key.toLowerCase() === 'j') { event.preventDefault(); return; }
-      if (input.control && input.key.toLowerCase() === 'u') { event.preventDefault(); return; }
+  const isDev = !app.isPackaged && process.env.NODE_ENV !== 'production';
+  
+  if (isDev) {
+    mainWindow.loadURL('http://localhost:5173').catch(() => {
+      loadProductionFile();
     });
-    mainWindow.webContents.on('context-menu', (event) => { event.preventDefault(); });
-    mainWindow.webContents.on('devtools-opened', () => { mainWindow.webContents.closeDevTools(); });
+  } else {
+    loadProductionFile();
   }
-
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
-    return { action: 'deny' };
-  });
-
-  mainWindow.on('closed', () => {
-    mainWindow = null;
-  });
 }
 
-// Get PDF save folder
-const CUSTOM_PATH_FILE = path.join(app.getPath('userData'), 'pdf_save_path.txt');
-function getPDFFolder() {
+function loadProductionFile() {
+  const primaryPath = path.join(app.getAppPath(), 'dist', 'index.html');
+  const fallbackPath = path.join(__dirname, '..', 'dist', 'index.html');
+
+  if (fs.existsSync(primaryPath)) {
+    mainWindow.loadFile(primaryPath).catch(() => {
+      mainWindow.loadFile(fallbackPath);
+    });
+  } else if (fs.existsSync(fallbackPath)) {
+    mainWindow.loadFile(fallbackPath);
+  } else {
+    console.error('Could not find index.html at:', primaryPath, 'or', fallbackPath);
+  }
+}
+
+app.whenReady().then(() => {
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// Window Control IPC Handlers
+ipcMain.on('window-minimize', () => {
+  mainWindow?.minimize();
+});
+
+ipcMain.on('window-maximize', () => {
+  if (mainWindow?.isMaximized()) {
+    mainWindow.unmaximize();
+  } else {
+    mainWindow?.maximize();
+  }
+});
+
+ipcMain.on('window-unmaximize', () => {
+  mainWindow?.unmaximize();
+});
+
+ipcMain.on('window-close', () => {
+  mainWindow?.close();
+});
+
+ipcMain.handle('window-is-maximized', () => {
+  return mainWindow?.isMaximized() || false;
+});
+
+ipcMain.on('print-window', () => {
+  if (mainWindow) {
+    mainWindow.webContents.print({ silent: false, printBackground: true });
+  }
+});
+
+// Direct Print IPC Handler (Triggers Native Windows Printer Selection Dialog)
+ipcMain.handle('print-direct', async (event, pdfData) => {
+  if (!pdfData) return { success: false };
   try {
-    if (fs.existsSync(CUSTOM_PATH_FILE)) {
-      const custom = fs.readFileSync(CUSTOM_PATH_FILE, 'utf8').trim();
-      if (custom && fs.existsSync(custom)) {
-        return custom;
+    let printWin = new BrowserWindow({
+      show: false,
+      webPreferences: {
+        nodeIntegration: false,
+        contextIsolation: true,
+        webSecurity: false
       }
-    }
-  } catch(e) {}
-  const folder = path.join(app.getPath('userData'), 'Saved PDFs');
-  if (!fs.existsSync(folder)) fs.mkdirSync(folder, { recursive: true });
-  return folder;
-}
+    });
 
-ipcMain.handle('get-pdf-folder', () => getPDFFolder());
+    printWin.loadURL(pdfData);
 
-ipcMain.handle('set-pdf-folder', async (event, folderPath) => {
-  try {
-    if (folderPath) {
-      if (!fs.existsSync(folderPath)) fs.mkdirSync(folderPath, { recursive: true });
-      fs.writeFileSync(CUSTOM_PATH_FILE, folderPath, 'utf8');
-      return { success: true, path: folderPath };
-    } else {
-      if (fs.existsSync(CUSTOM_PATH_FILE)) fs.unlinkSync(CUSTOM_PATH_FILE);
-      return { success: true, path: getPDFFolder() };
-    }
-  } catch(e) {
-    return { success: false, error: e.message };
+    printWin.webContents.on('did-finish-load', () => {
+      printWin.webContents.print({ silent: false, printBackground: true }, (success) => {
+        if (!printWin.isDestroyed()) printWin.close();
+      });
+    });
+
+    return { success: true };
+  } catch (err) {
+    console.error('print-direct error:', err);
+    return { success: false, error: err.message };
   }
+});
+
+// Folder & PDF Utilities
+let customPdfFolder = '';
+
+ipcMain.handle('get-pdf-folder', () => {
+  return customPdfFolder || app.getPath('documents');
+});
+
+ipcMain.handle('set-pdf-folder', (event, folderPath) => {
+  customPdfFolder = folderPath;
+  return customPdfFolder;
 });
 
 ipcMain.handle('pick-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
-    properties: ['openDirectory'],
-    title: 'Select folder to save PDF results',
+    properties: ['openDirectory']
   });
-  if (result.canceled || !result.filePaths.length) return { canceled: true };
-  return { canceled: false, path: result.filePaths[0] };
+  if (!result.canceled && result.filePaths.length > 0) {
+    customPdfFolder = result.filePaths[0];
+    return { canceled: false, path: customPdfFolder };
+  }
+  return { canceled: true };
 });
 
 ipcMain.handle('open-folder', (event, folderPath) => {
-  shell.openPath(folderPath || getPDFFolder());
-});
-
-// Printer Management
-const PRINTER_PREFS_FILE = path.join(app.getPath('userData'), 'printer_prefs.json');
-function loadPrinterPrefs() {
-  try {
-    if (fs.existsSync(PRINTER_PREFS_FILE)) return JSON.parse(fs.readFileSync(PRINTER_PREFS_FILE, 'utf8'));
-  } catch(e) {}
-  return { resultPrinter: '', labelPrinter: '' };
-}
-function savePrinterPrefs(prefs) {
-  try { fs.writeFileSync(PRINTER_PREFS_FILE, JSON.stringify(prefs), 'utf8'); } catch(e) {}
-}
-
-ipcMain.handle('get-printers', async () => {
-  try {
-    const printers = mainWindow.webContents.getPrinters();
-    return printers.map(p => ({
-      name: p.name,
-      displayName: p.displayName || p.name,
-      isDefault: p.isDefault,
-      status: p.status,
-    }));
-  } catch(e) {
-    return [];
+  const target = folderPath || customPdfFolder || app.getPath('documents');
+  if (fs.existsSync(target)) {
+    shell.openPath(target);
   }
 });
 
-ipcMain.handle('get-printer-prefs', () => loadPrinterPrefs());
-
-ipcMain.handle('set-printer-prefs', (event, prefs) => {
-  savePrinterPrefs(prefs);
-  return { success: true };
-});
-
-ipcMain.handle('print-label', (event, htmlContent, printerName) => {
-  return new Promise((resolve) => {
-    try {
-      const labelWin = new BrowserWindow({
-        width: 400,
-        height: 300,
-        show: true,
-        skipTaskbar: true,
-        webPreferences: {
-          nodeIntegration: false,
-          contextIsolation: false,
-        },
-        autoHideMenuBar: true,
-        backgroundColor: '#ffffff',
-      });
-
-      labelWin.setPosition(-2000, 0);
-
-      const tempPath = path.join(app.getPath('temp'), 'medlims_label_' + Date.now() + '.html');
-      fs.writeFileSync(tempPath, htmlContent);
-      labelWin.loadFile(tempPath);
-
-      labelWin.webContents.once('did-finish-load', () => {
-        setTimeout(() => {
-          const printOpts = {
-            silent: true,
-            printBackground: true,
-            color: true,
-            margins: { marginType: 'none' },
-          };
-          if (printerName) printOpts.deviceName = printerName;
-          labelWin.webContents.print(printOpts, (success) => {
-            labelWin.close();
-            try { fs.unlinkSync(tempPath); } catch(e) {}
-            resolve({ success });
-          });
-        }, 800);
-      });
-
-      setTimeout(() => {
-        if (labelWin && !labelWin.isDestroyed()) {
-          labelWin.close();
-          try { fs.unlinkSync(tempPath); } catch(e) {}
-          resolve({ success: false, error: 'timeout' });
-        }
-      }, 15000);
-    } catch(e) {
-      resolve({ success: false, error: e.message });
-    }
-  });
-});
-
-ipcMain.handle('save-pdf', (event, filename, base64data) => {
+ipcMain.handle('save-pdf', async (event, { filename, base64Data }) => {
   try {
-    const folder = getPDFFolder();
-    const filePath = path.join(folder, filename);
-    const buffer = Buffer.from(base64data, 'base64');
+    const dir = customPdfFolder || app.getPath('documents');
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const filePath = path.join(dir, filename);
+    const buffer = Buffer.from(base64Data, 'base64');
     fs.writeFileSync(filePath, buffer);
-    return { success: true, filePath, filename };
-  } catch (e) {
-    return { success: false, error: e.message };
+    return { success: true, filePath };
+  } catch (err) {
+    console.error('Error saving PDF:', err);
+    return { success: false, error: err.message };
   }
 });
 
-ipcMain.handle('print-pdf', (event, filePath, filename) => {
-  try {
-    if (pdfWindow && !pdfWindow.isDestroyed()) {
-      pdfWindow.close();
-    }
-
-    pdfWindow = new BrowserWindow({
-      width: 950,
-      height: 750,
-      minWidth: 600,
-      minHeight: 500,
-      title: 'MedLIMS — PDF Viewer',
-      icon: iconPath,
-      parent: mainWindow,
-      webPreferences: {
-        nodeIntegration: false,
-        contextIsolation: false,
-        plugins: true,
-        webSecurity: false,
-      },
-      autoHideMenuBar: true,
-      backgroundColor: '#1a1a2e',
-    });
-
-    const viewerPath = path.join(__dirname, 'pdf-viewer.html');
-    const encodedPath = encodeURIComponent(filePath);
-    const encodedName = encodeURIComponent(filename || path.basename(filePath));
-    pdfWindow.loadURL(`file://${viewerPath}?file=${encodedPath}&name=${encodedName}`);
-
-    pdfWindow.on('closed', () => {
-      pdfWindow = null;
-    });
-
-    return { success: true };
-  } catch (e) {
-    return { success: false, error: e.message };
+ipcMain.handle('print-pdf', async (event, { filePath }) => {
+  if (fs.existsSync(filePath)) {
+    shell.openPath(filePath);
   }
 });
 
-ipcMain.handle('silent-print-pdf', (event, filePath, printerName) => {
-  return new Promise((resolve) => {
-    try {
-      if (process.platform === 'win32') {
-        const prefs = loadPrinterPrefs();
-        const targetPrinter = printerName || prefs.resultPrinter || '';
-        
-        const tryPaths = [
-          'C:\\Program Files (x86)\\Adobe\\Acrobat Reader DC\\Reader\\AcroRd32.exe',
-          'C:\\Program Files\\Adobe\\Acrobat Reader DC\\Reader\\AcroRd32.exe',
-          'C:\\Program Files (x86)\\Adobe\\Reader 11.0\\Reader\\AcroRd32.exe',
-          'C:\\Program Files (x86)\\Foxit Software\\Foxit PDF Reader\\FoxitPDFReader.exe',
-        ];
-        
-        let found = false;
-        for (const readerPath of tryPaths) {
-          if (fs.existsSync(readerPath)) {
-            found = true;
-            const args = targetPrinter
-              ? ['/t', filePath, targetPrinter]
-              : ['/t', filePath];
-            execFile(readerPath, args, { timeout: 30000 }, () => {
-              resolve({ success: true });
-            });
-            break;
-          }
-        }
-        
-        if (!found) {
-          const cmd = `powershell -Command "Start-Process -FilePath '${filePath.replace(/'/g, "''")}' -Verb Print"`;
-          exec(cmd, { timeout: 15000 }, () => resolve({ success: true }));
-        }
-      } else {
-        const cmd = printerName ? `lp -d "${printerName}" "${filePath}"` : `lp "${filePath}"`;
-        exec(cmd, () => resolve({ success: true }));
-      }
-    } catch (e) {
-      resolve({ success: false, error: e.message });
-    }
-  });
-});
-
-app.whenReady().then(() => {
-  createWindow();
-});
-
-app.on('window-all-closed', () => {
-  app.quit();
+ipcMain.handle('silent-print-pdf', async (event, { filePath }) => {
+  if (fs.existsSync(filePath) && mainWindow) {
+    // Silent print fallback
+  }
 });

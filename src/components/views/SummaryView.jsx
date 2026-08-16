@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from "react";
+﻿import React, { useState, useMemo } from "react";
 import { C, Btn, inp, Card, CardHead, fmtDate, calcAge, toInputDate } from "../../utils/helpers.jsx";
 import { SECTIONS, SECTION_COLORS } from "../../constants/data.js";
 import { Icon } from "../common/Icons.jsx";
@@ -11,7 +11,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
   const [matrixPage, setMatrixPage] = useState(1);
   const MATRIX_ROWS_PER_PAGE = 50;
 
-  // Fast O(1) patient map
   const patientMap = useMemo(() => {
     const map = new Map();
     patients.forEach((p) => map.set(p.id, p));
@@ -40,7 +39,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
     return secR.slice((matrixPage - 1) * MATRIX_ROWS_PER_PAGE, matrixPage * MATRIX_ROWS_PER_PAGE);
   }, [secR, matrixPage]);
 
-  // Generate Landscape A4 Summary PDF Matrix
   const generateSummaryPDF = async (sectionsToPrint) => {
     const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
     const W = 297;
@@ -106,7 +104,7 @@ export function SummaryView({ results = [], patients = [], hospital }) {
           dob,
           p?.age || calcAge(p?.dob) || "—",
           p?.gender ? p.gender[0] : "—",
-          r.ward || "OP",
+          r.ward || "—",
           p?.address || "—",
         ];
         const testCells = testNames.map((tn) => {
@@ -174,7 +172,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Top Banner */}
       <Card style={{ padding: "14px 20px", background: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ width: 40, height: 40, borderRadius: 10, background: C.accentLight, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -204,7 +201,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
         </div>
       </Card>
 
-      {/* Today's Counter Cards */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 }}>
         <Card style={{ padding: "16px 18px", display: "flex", alignItems: "center", gap: 14 }}>
           <div style={{ width: 44, height: 44, borderRadius: 10, background: C.accentLight, color: C.accent, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -227,7 +223,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
         </Card>
       </div>
 
-      {/* Section Selector Grid or Active Section Matrix Table */}
       {!activeSec ? (
         <Card>
           <CardHead title="Select Section to View Daily Matrix Summary" sub={`Active sections with data on ${fmtDate(date)}`} icon={<Icon name="dashboard" size={18} color={C.accent} />} />
@@ -255,14 +250,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
                         gap: 8,
                         transition: "all .15s ease",
                       }}
-                      onMouseEnter={(e) => {
-                        e.currentTarget.style.borderColor = C.accent;
-                        e.currentTarget.style.boxShadow = "0 4px 12px rgba(37,99,235,0.12)";
-                      }}
-                      onMouseLeave={(e) => {
-                        e.currentTarget.style.borderColor = C.border;
-                        e.currentTarget.style.boxShadow = "none";
-                      }}
                     >
                       <div style={{ fontWeight: 700, fontSize: 14, color: C.primary }}>{sec.label}</div>
                       <div style={{ fontSize: 11.5, color: C.muted }}>{secCount} exam(s) recorded</div>
@@ -275,7 +262,6 @@ export function SummaryView({ results = [], patients = [], hospital }) {
           </div>
         </Card>
       ) : (
-        /* Section Matrix Table */
         <Card style={{ display: "flex", flexDirection: "column" }}>
           <div style={{ padding: "12px 18px", background: C.primary, color: "#fff", display: "flex", justifyContent: "space-between", alignItems: "center", borderRadius: "10px 10px 0 0" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -323,7 +309,7 @@ export function SummaryView({ results = [], patients = [], hospital }) {
                           <td style={{ padding: "10px 12px", fontWeight: 600, color: C.text }}>{pt ? pt.name : "Unknown"}</td>
                           <td style={{ padding: "10px 12px", color: C.muted }}>{pt ? fmtDate(pt.dob) : "—"}</td>
                           <td style={{ padding: "10px 12px", color: C.muted }}>{pt ? `${pt.age || calcAge(pt.dob)} / ${pt.gender || "—"}` : "—"}</td>
-                          <td style={{ padding: "10px 12px", color: C.muted }}>{r.ward || "OP"}</td>
+                          <td style={{ padding: "10px 12px", color: C.muted }}>{r.ward || "—"}</td>
                           <td style={{ padding: "10px 12px", color: C.muted }}>{pt ? pt.address : "—"}</td>
                           {testNames.map((tn) => {
                             const line = (r.lines || []).find((l) => l.testName === tn);

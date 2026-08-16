@@ -2,8 +2,8 @@
 
 export const SK_STORE = "medlims_license";
 export const LIC_SECRET = import.meta.env.VITE_LIC_SECRET || "MedLIMS_$ecr3t_2026_xK9mP!";
-export const SHEET_ID = import.meta.env.VITE_GOOGLE_SHEET_ID || "18pzQW6JNoqXVnXXRmmFSWF3bw2RBC9LSJM2XFM4OZVo";
-export const WEBHOOK_URL = import.meta.env.VITE_WEBHOOK_URL || "https://script.google.com/macros/s/AKfycbx9F4YkLm_NwKegCLDlvWNj8zjJpY29gfgNdsDqzqrT3h-gK03ilKFMWOAPH3Lx7ZpfVQ/exec";
+export const SHEET_ID = import.meta.env.VITE_GOOGLE_SHEET_ID || "1VNivVWbpzYQvPXRbH-a4ZWebO35fwP4sQ7FoNA2L2vU";
+export const WEBHOOK_URL = import.meta.env.VITE_WEBHOOK_URL || "https://script.google.com/macros/s/AKfycbzJYrjHZ4-3zXH9XEIIZavyB9sdiwk8BsZGgHfoGA_LSebBixRlquq83m958BAtpa2B/exec";
 
 // SHA-256 via Web Crypto API
 export async function sha256(str) {
@@ -11,23 +11,40 @@ export async function sha256(str) {
   return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Stable device fingerprint
-export async function getDeviceId() {
-  const nav = window.navigator;
-  const raw = [
-    nav.userAgent,
-    nav.language,
-    nav.hardwareConcurrency,
-    nav.deviceMemory || "",
-    screen.width,
-    screen.height,
-    screen.colorDepth,
-    Intl.DateTimeFormat().resolvedOptions().timeZone,
-  ].join("|");
-  return sha256(raw);
+// Get Real Computer Hostname / Workstation Name
+export async function getDeviceName() {
+  try {
+    if (window.electronAPI && window.electronAPI.getDeviceName) {
+      const name = await window.electronAPI.getDeviceName();
+      if (name) return name;
+    }
+  } catch (e) {}
+
+  // Local storage fallback for named workstation
+  let pcName = localStorage.getItem("medlims_workstation_name");
+  if (!pcName) {
+    const platform = navigator.userAgent.includes("Windows") ? "WIN-PC" : navigator.userAgent.includes("Mac") ? "MAC-PC" : "LAB-PC";
+    pcName = `${platform}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+    localStorage.setItem("medlims_workstation_name", pcName);
+  }
+  return pcName;
 }
 
-// Master Key Map
+// Immutable Permanent Workstation Device ID
+export async function getDeviceId() {
+  try {
+    let devToken = localStorage.getItem("medlims_device_token");
+    if (!devToken) {
+      devToken = Math.random().toString(36).slice(2, 11) + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 9);
+      localStorage.setItem("medlims_device_token", devToken);
+    }
+    return await sha256(devToken + "_MedLIMS_Workstation_2026");
+  } catch (e) {
+    return "stable_medlims_workstation_device_id";
+  }
+}
+
+// Master Local Key Map Fallback
 export const KEY_MAP = {
   "ac7b116caecc665df483dea3ddacbda2cb5c5f3b86a7571d6d2d6cac66699642": { type: "demo", days: 3 },
   "07e38ce7ab8a55f95ea874d798545c5334da19f3ca5c2ff3489e02e2773775aa": { type: "lifetime", days: -1 },
@@ -59,7 +76,11 @@ export function licenseStatus(lic) {
   if (!lic || !lic.sig) return "none";
   if (lic.type === "lifetime") return "valid";
   const now = Date.now();
-  if (now > lic.expiresAt) return "expired";
+  if (typeof lic.expiresAt === "number" && now > lic.expiresAt) return "expired";
+  if (typeof lic.expiresAt === "string" && lic.expiresAt !== "lifetime") {
+    const expTime = new Date(lic.expiresAt).getTime();
+    if (!isNaN(expTime) && now > expTime) return "expired";
+  }
   return "valid";
 }
 
@@ -305,11 +326,12 @@ export const PRESET_COLORS = [
   "#16A34A", "#059669", "#0D9488", "#0284C7", "#7C3AED", "#C0392B"
 ];
 
+// Distinct field mapping for 3 signature slots: Pathologist (Left), MedTech (Middle), ValidatedBy (Right)
 export const DEFAULT_SIGS = {
   lab: [
-    { role: "Performed By", field: "medtech", showLic: true },
-    { role: "Validated By", field: "validatedBy", showLic: true },
-    { role: "Pathologist", field: "pathologist", showLic: true }
+    { id: "sig_pathologist", label: "", role: "Pathologist", field: "pathologist", showLic: true, x: 22, y: 520, fontSize: 8 },
+    { id: "sig_medtech", label: "", role: "Medical Technologist", field: "medtech", showLic: true, x: 50, y: 520, fontSize: 8 },
+    { id: "sig_validator", label: "", role: "Validator / QC", field: "validatedBy", showLic: true, x: 78, y: 520, fontSize: 8 }
   ]
 };
 
@@ -320,8 +342,8 @@ export const defaultBlocks = (sLabel) => ({
   phoneLine: { y: 76, fontSize: 9, color: "#888888", bold: false, align: "center" },
   reportTitle: { y: 100, fontSize: 13, color: null, bold: true, align: "center", text: (sLabel || "").toUpperCase() + " REPORT" },
   patientInfo: { y: 130, fontSize: 10 },
-  resultsTable: { y: 220, fontSize: 9, rowSpacing: 1.6 },
-  signatures: { y: 520 }
+  resultsTable: { y: 220, fontSize: 9, rowSpacing: 1.4 },
+  signatures: { y: 520, fontSize: 8 }
 });
 
 export function dbLoad(key, fb) {

@@ -15,14 +15,16 @@
     "target": [
       {
         "target": "nsis",
-        "arch": ["x64"]
+        "arch": [
+          "x64"
+        ]
       }
     ],
     "icon": "icons/icon.ico"
   },
   "nsis": {
-    "oneClick": true,
-    "allowToChangeInstallationDirectory": false,
+    "oneClick": false,
+    "allowToChangeInstallationDirectory": true,
     "createDesktopShortcut": true,
     "createStartMenuShortcut": true,
     "shortcutName": "MedLIMS",

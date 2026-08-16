@@ -1,10 +1,8 @@
 import Dexie from 'dexie';
 import { dbLoad, dbLoadChunked, uid } from './helpers.jsx';
 
-// Initialize MedLIMS Dexie Database
 export const db = new Dexie('MedLIMS_IndexedDB');
 
-// Define Schema with Indexed Search Fields (Version 2 adds 'drafts')
 db.version(2).stores({
   patients: 'id, pid, mrn, name, dob, phone, createdAt',
   results: 'id, resultNo, patientId, section, date, printed, createdAt',
@@ -15,7 +13,6 @@ db.version(2).stores({
   drafts: 'id, patientId, section, updatedAt'
 });
 
-// Sanitize array: deduplicate items by primary key and ensure every item has a valid ID
 function sanitizeList(arr, keyField = 'id') {
   if (!Array.isArray(arr)) return [];
   const map = new Map();
@@ -27,10 +24,8 @@ function sanitizeList(arr, keyField = 'id') {
   return Array.from(map.values());
 }
 
-// Async Initialization and Safe Migration
 export async function initDatabase(defaultTests, defaultAccounts, defaultHospital) {
   try {
-    // 1. Patients
     let patients = await db.patients.toArray();
     if (patients.length === 0) {
       const legacyPatients = sanitizeList(dbLoadChunked("lims_p3", []), 'id');
@@ -40,7 +35,6 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
       }
     }
 
-    // 2. Results
     let results = await db.results.toArray();
     if (results.length === 0) {
       const legacyResults = sanitizeList(dbLoadChunked("lims_r3", []), 'id');
@@ -50,7 +44,6 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
       }
     }
 
-    // 3. Staff
     let staff = await db.staff.toArray();
     if (staff.length === 0) {
       const legacyStaff = sanitizeList(dbLoad("lims_s3", []), 'id');
@@ -60,7 +53,6 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
       }
     }
 
-    // 4. Config (Tests)
     let testsConfig = await db.config.get('tests');
     let tests = testsConfig ? testsConfig.data : null;
     if (!tests) {
@@ -69,16 +61,15 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
       await db.config.put({ id: 'tests', data: tests });
     }
 
-    // 5. Config (Hospital)
     let hospitalConfig = await db.config.get('hospital');
     let hospital = hospitalConfig ? hospitalConfig.data : null;
     if (!hospital) {
       const legacyHospital = dbLoad("lims_h3", null);
       hospital = legacyHospital || defaultHospital;
+      if (hospital && hospital.name === "BAIS DISTRICT HOSPITAL") hospital.name = "";
       await db.config.put({ id: 'hospital', data: hospital });
     }
 
-    // 6. Accounts
     let accounts = await db.accounts.toArray();
     if (accounts.length === 0) {
       const legacyAccounts = sanitizeList(dbLoad("lims_accounts", []), 'id');
@@ -86,7 +77,6 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
       await db.accounts.bulkPut(accounts);
     }
 
-    // 7. Drafts
     let drafts = await db.drafts.toArray();
 
     return {
@@ -112,7 +102,6 @@ export async function initDatabase(defaultTests, defaultAccounts, defaultHospita
   }
 }
 
-// Async Save Methods
 export async function dbSavePatients(patients) {
   try {
     const cleaned = sanitizeList(patients, 'id');
@@ -169,7 +158,6 @@ export async function dbSaveAccounts(accounts) {
   } catch (e) { console.error(e); }
 }
 
-// Drafts Async Handlers
 export async function dbSaveDraft(draftObj) {
   try {
     if (draftObj && draftObj.id) await db.drafts.put(draftObj);
@@ -187,5 +175,21 @@ export async function dbGetDrafts() {
     return await db.drafts.toArray();
   } catch (e) {
     return [];
+  }
+}
+
+// Persistent License Storage across app updates & reinstalls
+export async function dbSaveLicense(licObj) {
+  try {
+    if (licObj) await db.config.put({ id: 'license', data: licObj });
+  } catch (e) { console.error("dbSaveLicense error:", e); }
+}
+
+export async function dbGetLicense() {
+  try {
+    const record = await db.config.get('license');
+    return record ? record.data : null;
+  } catch (e) {
+    return null;
   }
 }

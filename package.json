@@ -8,7 +8,7 @@
     "build": "vite build",
     "electron": "electron .",
     "obfuscate": "echo 'Skipping obfuscation'",
-    "dist:win10-x64": "npm run build && npx electron-builder --win zip --x64 -c.directories.output=release/win10"
+    "dist:win10-x64": "npm run build && electron-builder --config electron-builder-win10.json"
   },
   "author": "Bryce Men Kenk C. Ablir, RMT",
   "license": "ISC",

@@ -9,21 +9,33 @@ export const toInputDate = () => {
 
 export const calcAge = (dob) => {
   if (!dob) return "—";
-  const now = new Date();
-  const b = new Date(dob);
-  if (isNaN(b.getTime())) return dob || "—";
+  let b = new Date(dob);
+  if (isNaN(b.getTime())) {
+    const parts = String(dob).split("/");
+    if (parts.length === 3) {
+      b = new Date(parseInt(parts[2]), parseInt(parts[0]) - 1, parseInt(parts[1]));
+    }
+  }
+  if (isNaN(b.getTime())) return String(dob) || "—";
 
+  const now = new Date();
   let y = now.getFullYear() - b.getFullYear();
   let m = now.getMonth() - b.getMonth();
-  if (now.getDate() < b.getDate()) m--;
-  if (m < 0) { y--; m += 12; }
+  let d = now.getDate() - b.getDate();
 
-  if (y >= 1) return y + "y";
-  if (m >= 1) return m + "mo";
+  if (d < 0) {
+    m--;
+    const prevMonth = new Date(now.getFullYear(), now.getMonth(), 0);
+    d += prevMonth.getDate();
+  }
+  if (m < 0) {
+    y--;
+    m += 12;
+  }
 
-  const diffDays = Math.floor((now - b) / (1000 * 60 * 60 * 24));
-  if (diffDays <= 0) return "0d";
-  return diffDays + "d";
+  if (y >= 1) return `${y}y`;
+  if (m >= 1) return `${m}mo`;
+  return `${Math.max(0, d)}d`;
 };
 
 export const fmtDate = (d) => {
@@ -36,15 +48,20 @@ export const fmtDate = (d) => {
     }
     return new Date(d).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
   } catch {
-    return d || "—";
+    return String(d) || "—";
   }
 };
 
 export const getFlag = (t, val) => {
   if (val === null || val === undefined || val === "") return "";
   const valStr = String(val).trim();
-  const cleanStr = valStr.replace(/^[<>=~\s]+/, "");
-  const n = parseFloat(cleanStr);
+  if (!t) return "";
+
+  const match = valStr.match(/^([><]=?|~)?\s*(-?\d+(?:\.\d+)?)/);
+  if (!match) return "";
+
+  const op = match[1] || "";
+  const n = parseFloat(match[2]);
   if (isNaN(n)) return "";
 
   const mn = parseFloat(t.normalMin);
@@ -52,19 +69,18 @@ export const getFlag = (t, val) => {
   const hasMin = t.normalMin !== undefined && t.normalMin !== "" && !isNaN(mn);
   const hasMax = t.normalMax !== undefined && t.normalMax !== "" && !isNaN(mx);
 
-  if (valStr.startsWith(">")) {
+  if (op === ">" || op === ">=") {
     if (hasMax && n >= mx) return "HI";
-  }
-  if (valStr.startsWith("<")) {
+    if (hasMin && n <= mn) return "HI";
+  } else if (op === "<" || op === "<=") {
     if (hasMin && n <= mn) return "LO";
+    if (hasMax && n <= mx) return "LO";
   }
 
   if (hasMin && n < mn) return "LO";
   if (hasMax && n > mx) return "HI";
   return "";
 };
-
-const CHUNK_SIZE = 500;
 
 export function dbLoad(key, fb) {
   try { const v = localStorage.getItem(key); return v !== null ? JSON.parse(v) : fb; } catch { return fb; }
@@ -88,86 +104,70 @@ export function dbLoadChunked(baseKey, fb) {
   } catch { return dbLoad(baseKey, fb); }
 }
 
-let saveTimeouts = {};
 export function dbSaveChunked(baseKey, arr) {
-  if (saveTimeouts[baseKey]) clearTimeout(saveTimeouts[baseKey]);
-  saveTimeouts[baseKey] = setTimeout(() => {
-    try {
-      const oldMeta = localStorage.getItem(baseKey + "__meta");
-      if (oldMeta) {
-        const { chunks } = JSON.parse(oldMeta);
-        for (let i = 0; i < chunks; i++) localStorage.removeItem(baseKey + "__c" + i);
-      }
-      const chunks = Math.ceil(arr.length / CHUNK_SIZE) || 1;
-      for (let i = 0; i < chunks; i++) {
-        localStorage.setItem(baseKey + "__c" + i, JSON.stringify(arr.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE)));
-      }
-      localStorage.setItem(baseKey + "__meta", JSON.stringify({ chunks, total: arr.length, savedAt: Date.now() }));
-      if (arr.length <= 200) localStorage.setItem(baseKey, JSON.stringify(arr));
-      else localStorage.removeItem(baseKey);
-    } catch (e) { console.error("dbSaveChunked error", e); }
-  }, 150);
+  try {
+    localStorage.setItem(baseKey, JSON.stringify(arr.slice(0, 100)));
+  } catch (e) {}
 }
 
-/* ─── ENTERPRISE 2026 HEALTHCARE COLOR SYSTEM ─── */
 export const C = {
-  bg: "#F5F7FA",
-  card: "#FFFFFF",
-  border: "#E6ECF3",
-  primary: "#0F2D52",       // Enterprise Deep Navy
-  accent: "#2563EB",        // Medical Blue Accent
-  accentLight: "#EFF6FF",
-  accentMid: "#BFDBFE",
-  success: "#16A34A",
-  successLight: "#F0FDF4",
-  warning: "#F59E0B",
-  warningLight: "#FEF3C7",
-  danger: "#DC2626",
-  dangerLight: "#FEF2F2",
-  text: "#0F1E2D",
-  muted: "#475569",
-  faint: "#94A3B8",
-  sidebarBg: "#0F2D52",
-  sidebarText: "#94A3B8",
-  sidebarActive: "#1E3A8A",
-  surface: "#F8FAFC",
+  bg: "#f1f5f9",
+  card: "#ffffff",
+  border: "#e2e8f0",
+  primary: "#0d213a",
+  accent: "#2563eb",
+  accentLight: "#eff6ff",
+  accentMid: "#bfdbfe",
+  success: "#16a34a",
+  successLight: "#f0fdf4",
+  warning: "#f59e0b",
+  warningLight: "#fef3c7",
+  danger: "#dc2626",
+  dangerLight: "#fef2f2",
+  text: "#0f172a",
+  muted: "#64748b",
+  faint: "#94a3b8",
+  sidebarBg: "#0b1d33",
+  sidebarText: "#94a3b8",
+  sidebarActive: "#2563eb",
+  surface: "#f8fafc",
 };
 
 export const inp = (extra = {}) => ({
-  height: 36, padding: "0 12px", border: `1px solid ${C.border}`, borderRadius: 8,
-  fontSize: 13, color: C.text, background: "#fff", outline: "none", fontFamily: "'Inter', system-ui, sans-serif",
-  boxSizing: "border-box", transition: "all .15s ease-in-out", ...extra
+  height: 34, padding: "0 10px", border: `1px solid ${C.border}`, borderRadius: 6,
+  fontSize: 12.5, color: C.text, background: "#fff", outline: "none", fontFamily: "'Inter', system-ui, sans-serif",
+  boxSizing: "border-box", transition: "border-color .15s, box-shadow .15s", ...extra
 });
 
 export const Btn = (variant = "primary", extra = {}) => {
   const base = {
-    height: 36, padding: "0 16px", borderRadius: 8, border: "none", cursor: "pointer",
-    fontSize: 13, fontWeight: 600, fontFamily: "'Inter', system-ui, sans-serif", display: "inline-flex", alignItems: "center",
+    height: 34, padding: "0 16px", borderRadius: 6, border: "none", cursor: "pointer",
+    fontSize: 12.5, fontWeight: 600, fontFamily: "'Inter', system-ui, sans-serif", display: "inline-flex", alignItems: "center",
     gap: 6, transition: "all .15s ease-in-out", letterSpacing: ".01em", boxSizing: "border-box", ...extra
   };
-  if (variant === "primary") return { ...base, background: C.primary, color: "#fff", boxShadow: "0 1px 2px rgba(15,45,82,0.12)" };
+  if (variant === "primary") return { ...base, background: C.primary, color: "#fff", boxShadow: "0 1px 2px rgba(13,33,58,0.12)" };
   if (variant === "accent")  return { ...base, background: C.accent, color: "#fff", boxShadow: "0 1px 3px rgba(37,99,235,0.25)" };
   if (variant === "ghost")   return { ...base, background: "#fff", color: C.muted, border: `1px solid ${C.border}` };
-  if (variant === "danger")  return { ...base, background: C.dangerLight, color: C.danger, border: `1px solid #FECACA` };
+  if (variant === "danger")  return { ...base, background: C.dangerLight, color: C.danger, border: `1px solid #fecaca` };
   if (variant === "success") return { ...base, background: C.success, color: "#fff" };
   return base;
 };
 
 export const Card = ({ children, style = {} }) => (
-  <div style={{ background: C.card, borderRadius: 14, border: `1px solid ${C.border}`,
-    boxShadow: "0 1px 3px rgba(15,45,82,0.04)", boxSizing: "border-box", ...style }}>
+  <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`,
+    boxShadow: "0 1px 3px rgba(15,23,42,0.05)", boxSizing: "border-box", ...style }}>
     {children}
   </div>
 );
 
 export const CardHead = ({ title, sub, right, icon }) => (
-  <div style={{ padding: "14px 20px", borderBottom: `1px solid ${C.border}`, display: "flex",
-    justifyContent: "space-between", alignItems: "center", background: C.card, borderRadius: "14px 14px 0 0" }}>
+  <div style={{ padding: "12px 18px", borderBottom: `1px solid ${C.border}`, display: "flex",
+    justifyContent: "space-between", alignItems: "center", background: "#fff", borderRadius: "10px 10px 0 0" }}>
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       {icon && <span style={{ display: "flex", alignItems: "center", color: C.accent }}>{icon}</span>}
       <div>
-        <div style={{ fontWeight: 700, fontSize: 14, color: C.text, letterSpacing: "-.01em" }}>{title}</div>
-        {sub && <div style={{ fontSize: 12, color: C.muted, marginTop: 2 }}>{sub}</div>}
+        <div style={{ fontWeight: 700, fontSize: 13.5, color: C.text, letterSpacing: "-.01em" }}>{title}</div>
+        {sub && <div style={{ fontSize: 11.5, color: C.muted, marginTop: 2 }}>{sub}</div>}
       </div>
     </div>
     {right && <div>{right}</div>}
@@ -175,7 +175,7 @@ export const CardHead = ({ title, sub, right, icon }) => (
 );
 
 export const Label = ({ children }) => (
-  <div style={{ fontSize: 11, fontWeight: 700, color: C.muted, marginBottom: 6, letterSpacing: ".04em", textTransform: "uppercase" }}>{children}</div>
+  <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted, marginBottom: 4, letterSpacing: ".04em", textTransform: "uppercase" }}>{children}</div>
 );
 
 export const Field = ({ label, children, style = {} }) => (
@@ -184,3 +184,93 @@ export const Field = ({ label, children, style = {} }) => (
     {children}
   </div>
 );
+
+/* Custom Non-Blocking Alert/Confirm Modal Component */
+export function DialogModal({ dialog, onClose }) {
+  if (!dialog) return null;
+  const { title, message, type = "alert", onConfirm } = dialog;
+
+  const handleOk = () => {
+    if (type === "confirm" && onConfirm) {
+      onConfirm();
+    }
+    onClose();
+  };
+
+  return (
+    <div
+      style={{
+        position: "fixed",
+        inset: 0,
+        backgroundColor: "rgba(15, 23, 42, 0.65)",
+        backdropFilter: "blur(4px)",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 99999,
+        padding: 16
+      }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{
+          background: "#fff",
+          borderRadius: 14,
+          padding: 24,
+          maxWidth: 420,
+          width: "100%",
+          boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+          textAlign: "center"
+        }}
+      >
+        <div
+          style={{
+            width: 48,
+            height: 48,
+            borderRadius: "50%",
+            background: type === "confirm" ? C.warningLight : C.accentLight,
+            color: type === "confirm" ? C.warning : C.accent,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            margin: "0 auto 14px auto",
+            fontSize: 22,
+            fontWeight: 800
+          }}
+        >
+          {type === "confirm" ? "❓" : "ℹ️"}
+        </div>
+
+        <div style={{ fontWeight: 700, fontSize: 16, color: C.text, marginBottom: 6 }}>
+          {title || (type === "confirm" ? "Confirm Action" : "MedLIMS Notification")}
+        </div>
+
+        <div style={{ fontSize: 13, color: C.muted, lineHeight: 1.5, marginBottom: 20, wordBreak: "break-word" }}>
+          {message}
+        </div>
+
+        <div style={{ display: "flex", gap: 10, justifyContent: "center" }}>
+          {type === "confirm" && (
+            <button
+              onClick={onClose}
+              style={Btn("ghost", { height: 36, padding: "0 20px" })}
+            >
+              Cancel
+            </button>
+          )}
+          <button
+            onClick={handleOk}
+            style={Btn(type === "confirm" ? "accent" : "primary", { height: 36, padding: "0 24px" })}
+            autoFocus
+          >
+            {type === "confirm" ? "Yes, Proceed" : "OK"}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}

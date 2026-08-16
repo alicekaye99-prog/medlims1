@@ -8,6 +8,7 @@ export function ParametersView({ tests = {}, onSave }) {
   const [sec, setSec] = useState("hematology");
   const [editing, setEditing] = useState(null);
   const [newGroup, setNewGroup] = useState("");
+  const [draggedItem, setDraggedItem] = useState(null);
   
   const blank = {
     name: "",
@@ -74,6 +75,64 @@ export function ParametersView({ tests = {}, onSave }) {
   const delGroup = (gi) => {
     if (!confirm("Delete this test group and all its parameters?")) return;
     setLocal((prev) => ({ ...prev, [sec]: (prev[sec] || []).filter((_, i) => i !== gi) }));
+  };
+
+  const moveTest = (gi, ti, direction) => {
+    setLocal((prev) => {
+      const grps = prev[sec] || [];
+      const grp = grps[gi];
+      if (!grp) return prev;
+
+      const targetIdx = direction === "up" ? ti - 1 : ti + 1;
+      if (targetIdx < 0 || targetIdx >= grp.tests.length) return prev;
+
+      const newTests = [...grp.tests];
+      const [moved] = newTests.splice(ti, 1);
+      newTests.splice(targetIdx, 0, moved);
+
+      const updated = {
+        ...prev,
+        [sec]: grps.map((g, i) => (i === gi ? { ...g, tests: newTests } : g)),
+      };
+      onSave(updated);
+      return updated;
+    });
+  };
+
+  const handleDragStart = (e, gi, ti) => {
+    setDraggedItem({ gi, ti });
+    e.dataTransfer.effectAllowed = "move";
+  };
+
+  const handleDragOver = (e, gi, ti) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+  };
+
+  const handleDrop = (e, targetGi, targetTi) => {
+    e.preventDefault();
+    if (!draggedItem) return;
+    if (draggedItem.gi !== targetGi) return; // Allow reordering within same group
+
+    if (draggedItem.ti !== targetTi) {
+      setLocal((prev) => {
+        const grps = prev[sec] || [];
+        const grp = grps[targetGi];
+        if (!grp) return prev;
+
+        const newTests = [...grp.tests];
+        const [moved] = newTests.splice(draggedItem.ti, 1);
+        newTests.splice(targetTi, 0, moved);
+
+        const updated = {
+          ...prev,
+          [sec]: grps.map((g, i) => (i === targetGi ? { ...g, tests: newTests } : g)),
+        };
+        onSave(updated);
+        return updated;
+      });
+    }
+    setDraggedItem(null);
   };
 
   const addTest = () => {
@@ -158,7 +217,7 @@ export function ParametersView({ tests = {}, onSave }) {
           </div>
           <div>
             <div style={{ fontWeight: 700, fontSize: 16, color: C.text }}>Test Parameter Configurations</div>
-            <div style={{ fontSize: 11.5, color: C.muted }}>Configure test parameters, normal reference ranges, and units per section</div>
+            <div style={{ fontSize: 11.5, color: C.muted }}>Configure test parameters, normal reference ranges, input formats, and drag to reorder parameter sequences</div>
           </div>
         </div>
 
@@ -268,7 +327,7 @@ export function ParametersView({ tests = {}, onSave }) {
             </div>
           </Card>
 
-          {/* Group Parameter Tables */}
+          {/* Group Parameter Tables with Sequence Reordering (Up/Down Buttons & Drag-and-Drop) */}
           {groups.map((grp, gi) => (
             <Card key={gi}>
               <div style={{ padding: "10px 14px", borderBottom: `1px solid ${C.border}`, display: "flex", justifyContent: "space-between", alignItems: "center", background: C.surface }}>
@@ -292,6 +351,7 @@ export function ParametersView({ tests = {}, onSave }) {
                 <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
                   <thead>
                     <tr style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, color: C.muted, fontSize: 11, fontWeight: 700, textTransform: "uppercase" }}>
+                      <th style={{ padding: "8px 10px", width: 60, textAlign: "center" }}>Order</th>
                       <th style={{ padding: "8px 12px", textAlign: "left" }}>Parameter</th>
                       <th style={{ padding: "8px 12px", textAlign: "left" }}>Unit</th>
                       <th style={{ padding: "8px 12px", textAlign: "left" }}>Min</th>
@@ -306,7 +366,59 @@ export function ParametersView({ tests = {}, onSave }) {
                       const isEd = editing?.gi === gi && editing?.ti === ti;
 
                       return (
-                        <tr key={t.id || ti} style={{ borderBottom: `1px solid ${C.border}`, background: isEd ? C.accentLight : "#fff" }}>
+                        <tr
+                          key={t.id || ti}
+                          draggable={!isEd}
+                          onDragStart={(e) => handleDragStart(e, gi, ti)}
+                          onDragOver={(e) => handleDragOver(e, gi, ti)}
+                          onDrop={(e) => handleDrop(e, gi, ti)}
+                          style={{
+                            borderBottom: `1px solid ${C.border}`,
+                            background: isEd ? C.accentLight : "#fff",
+                            cursor: isEd ? "default" : "grab",
+                          }}
+                        >
+                          <td style={{ padding: "6px", textAlign: "center" }}>
+                            <div style={{ display: "flex", gap: 2, justifyContent: "center" }}>
+                              <button
+                                disabled={ti === 0}
+                                onClick={() => moveTest(gi, ti, "up")}
+                                style={{
+                                  border: `1px solid ${C.border}`,
+                                  background: ti === 0 ? "#f1f5f9" : "#fff",
+                                  color: ti === 0 ? C.faint : C.primary,
+                                  borderRadius: 4,
+                                  width: 22,
+                                  height: 22,
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  cursor: ti === 0 ? "not-allowed" : "pointer",
+                                }}
+                                title="Move Parameter Up"
+                              >
+                                ▲
+                              </button>
+                              <button
+                                disabled={ti === grp.tests.length - 1}
+                                onClick={() => moveTest(gi, ti, "down")}
+                                style={{
+                                  border: `1px solid ${C.border}`,
+                                  background: ti === grp.tests.length - 1 ? "#f1f5f9" : "#fff",
+                                  color: ti === grp.tests.length - 1 ? C.faint : C.primary,
+                                  borderRadius: 4,
+                                  width: 22,
+                                  height: 22,
+                                  fontSize: 10,
+                                  fontWeight: 800,
+                                  cursor: ti === grp.tests.length - 1 ? "not-allowed" : "pointer",
+                                }}
+                                title="Move Parameter Down"
+                              >
+                                ▼
+                              </button>
+                            </div>
+                          </td>
+
                           {isEd ? (
                             <>
                               {[["name", 140], ["unit", 60], ["normalMin", 60], ["normalMax", 60], ["normalText", 120]].map(([k, w]) => (
@@ -332,7 +444,10 @@ export function ParametersView({ tests = {}, onSave }) {
                             </>
                           ) : (
                             <>
-                              <td style={{ padding: "8px 12px", fontWeight: 600, color: C.text }}>{t.name}</td>
+                              <td style={{ padding: "8px 12px", fontWeight: 600, color: C.text }}>
+                                <span style={{ color: C.faint, marginRight: 6, cursor: "grab" }}>⋮⋮</span>
+                                {t.name}
+                              </td>
                               <td style={{ padding: "8px 12px", color: C.muted }}>{t.unit || "—"}</td>
                               <td style={{ padding: "8px 12px", color: C.muted }}>{t.normalMin ?? "—"}</td>
                               <td style={{ padding: "8px 12px", color: C.muted }}>{t.normalMax ?? "—"}</td>
