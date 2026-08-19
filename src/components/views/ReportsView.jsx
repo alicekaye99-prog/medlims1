@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from "react";
+﻿import React, { useState, useMemo, useEffect } from "react";
 import { C, Btn, inp, Field, Card, CardHead, fmtDate, calcAge, getFlag } from "../../utils/helpers.jsx";
 import { SECTIONS } from "../../constants/data.js";
 import { Icon } from "../common/Icons.jsx";
@@ -90,19 +90,21 @@ export function ReportsView({
     if (!record) return;
 
     if (!record.pathologist || !record.pathologist.trim()) {
+      const msg = "Pathologist is required before printing this report. Please edit the record to assign a Pathologist.";
       if (onShowDialog) {
-        onShowDialog({ title: "Pathologist Required", message: "Pathologist is required before printing this report. Please edit the record to assign a Pathologist." });
+        onShowDialog({ title: "Pathologist Required", message: msg });
       } else {
-        alert("Pathologist is required before printing this report. Please edit the record to assign a Pathologist.");
+        alert(msg);
       }
       return;
     }
 
     if (!record.medtech || !record.medtech.trim()) {
+      const msg = "Performed By (Medical Technologist) is required before printing this report. Please edit the record first.";
       if (onShowDialog) {
-        onShowDialog({ title: "Performed By Required", message: "Performed By (Medical Technologist) is required before printing this report. Please edit the record first." });
+        onShowDialog({ title: "Performed By Required", message: msg });
       } else {
-        alert("Performed By (Medical Technologist) is required before printing this report. Please edit the record first.");
+        alert(msg);
       }
       return;
     }
@@ -114,22 +116,27 @@ export function ReportsView({
     if (!sel) return;
 
     if (!editPathologist || !editPathologist.trim()) {
+      const msg = "Pathologist is required. Please select or enter the Pathologist before saving.";
       if (onShowDialog) {
-        onShowDialog({ title: "Pathologist Required", message: "Please select or enter the Pathologist before saving." });
+        onShowDialog({ title: "Pathologist Required", message: msg });
       } else {
-        alert("Please select or enter the Pathologist before saving.");
+        alert(msg);
       }
       return;
     }
 
     if (!editMedtech || !editMedtech.trim()) {
+      const msg = "Please select or enter the Medical Technologist (Performed By) before saving.";
       if (onShowDialog) {
-        onShowDialog({ title: "Performed By Required", message: "Please select or enter the Medical Technologist (Performed By) before saving." });
+        onShowDialog({ title: "Performed By Required", message: msg });
       } else {
-        alert("Please select or enter the Medical Technologist (Performed By) before saving.");
+        alert(msg);
       }
       return;
     }
+
+    // Exempt sections from automatic flagging
+    const isExemptSection = sel.section === "urinalysis" || sel.section === "fecalysis";
 
     const updated = {
       ...sel,
@@ -144,7 +151,7 @@ export function ReportsView({
       validatedBy: editValidatedBy,
       validatedByLic: staff.find((s) => s.name === editValidatedBy)?.licenseNo || sel.validatedByLic || "",
       lines: editLines.map((l) => {
-        const flag = sel.section === "bloodchem" ? getFlag(l, l.value) : "";
+        const flag = (!isExemptSection && l.showFlag !== false) ? getFlag(l, l.value) : "";
         return { ...l, flag };
       }),
     };
@@ -157,7 +164,7 @@ export function ReportsView({
   const addEditLine = () => {
     setEditLines((prev) => [
       ...prev,
-      { testName: "", value: "", unit: "", normalRange: "", flag: "", showUnit: true, showNormal: true, showFlag: true },
+      { testName: "", value: "", unit: "", normalRange: "", normalText: "", normalMin: "", normalMax: "", flag: "", showUnit: true, showNormal: true, showFlag: true },
     ]);
   };
 
@@ -237,10 +244,11 @@ export function ReportsView({
 
     const missingStaff = toBatch.find((r) => !r.pathologist || !r.pathologist.trim() || !r.medtech || !r.medtech.trim());
     if (missingStaff) {
+      const msg = `Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.`;
       if (onShowDialog) {
-        onShowDialog({ title: "Staff Required for Batch", message: `Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.` });
+        onShowDialog({ title: "Staff Required for Batch", message: msg });
       } else {
-        alert(`Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.`);
+        alert(msg);
       }
       return;
     }
@@ -256,7 +264,6 @@ export function ReportsView({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-      {/* Header */}
       <Card style={{ padding: "16px 20px", background: "#fff", display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ width: 40, height: 40, borderRadius: 10, background: C.accentLight, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -312,7 +319,6 @@ export function ReportsView({
         </div>
       </Card>
 
-      {/* Tabs */}
       <div style={{ display: "flex", gap: 6, overflowX: "auto", paddingBottom: 4 }}>
         {tabs.map((tab) => {
           const cnt = tab.id === "all" ? results.length : results.filter((r) => r.section === tab.id).length;
@@ -346,7 +352,6 @@ export function ReportsView({
         })}
       </div>
 
-      {/* Search box */}
       <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
         <input
           value={searches[activeTab] || ""}
@@ -359,9 +364,7 @@ export function ReportsView({
         </span>
       </div>
 
-      {/* Main Grid: List + Detail */}
       <div style={{ display: "grid", gridTemplateColumns: "360px 1fr", gap: 16 }}>
-        {/* Result List */}
         <Card style={{ display: "flex", flexDirection: "column", maxHeight: "70vh", overflow: "hidden" }}>
           <CardHead
             title="Records List"
@@ -459,7 +462,6 @@ export function ReportsView({
           )}
         </Card>
 
-        {/* Result Details */}
         <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
           {!sel ? (
             <Card style={{ padding: 48, textAlign: "center", color: C.faint, fontSize: 13 }}>
@@ -557,12 +559,20 @@ export function ReportsView({
                             )}
                           </td>
                           <td style={{ padding: "8px 10px", color: C.muted }}>{line.unit || "—"}</td>
-                          <td style={{ padding: "8px 10px", color: C.muted }}>{line.normalRange || "—"}</td>
+                          <td style={{ padding: "8px 10px", color: C.muted }}>
+                            {editMode ? (
+                              <input value={line.normalRange || line.normalText || ""} onChange={(e) => { const updated = [...editLines]; updated[idx].normalRange = e.target.value; updated[idx].normalText = e.target.value; setEditLines(updated); }} style={inp({ width: "100%", height: 28 })} />
+                            ) : (
+                              line.normalRange || line.normalText || "—"
+                            )}
+                          </td>
                           <td style={{ padding: "8px 10px" }}>
-                            {line.flag && (
-                              <span style={{ padding: "2px 6px", borderRadius: 4, fontSize: 10, fontWeight: 700, background: C.dangerLight, color: C.danger }}>
-                                {line.flag}
+                            {line.flag ? (
+                              <span style={{ padding: "2px 6px", borderRadius: 4, fontSize: 10, fontWeight: 700, background: line.flag === "HI" ? C.dangerLight : C.accentLight, color: line.flag === "HI" ? C.danger : C.accent }}>
+                                {line.flag === "HI" ? "▲ HI" : "▼ LO"}
                               </span>
+                            ) : (
+                              <span style={{ fontSize: 11, color: C.faint }}>—</span>
                             )}
                           </td>
                           {editMode && (

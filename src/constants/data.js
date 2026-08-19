@@ -103,32 +103,32 @@ export const DEFAULT_TESTS = {
     {
       group: "Complete Blood Count",
       tests: [
-        { id: "hgb", name: "Hemoglobin", unit: "g/dL", normalMin: 12, normalMax: 17, normalText: "12 – 17" },
-        { id: "hct", name: "Hematocrit", unit: "%", normalMin: 37, normalMax: 51, normalText: "37 – 51" },
-        { id: "rbc", name: "RBC Count", unit: "x10⁶/µL", normalMin: 4.2, normalMax: 5.4, normalText: "4.2 – 5.4" },
-        { id: "wbc", name: "WBC Count", unit: "x10³/µL", normalMin: 5, normalMax: 10, normalText: "5 – 10" },
-        { id: "plt", name: "Platelet Count", unit: "x10³/µL", normalMin: 150, normalMax: 400, normalText: "150 – 400" },
-        { id: "mcv", name: "MCV", unit: "fL", normalMin: 80, normalMax: 100, normalText: "80 – 100" },
-        { id: "mch", name: "MCH", unit: "pg", normalMin: 27, normalMax: 33, normalText: "27 – 33" },
-        { id: "mchc", name: "MCHC", unit: "g/dL", normalMin: 32, normalMax: 36, normalText: "32 – 36" }
+        { id: "hgb", name: "Hemoglobin", unit: "g/dL", normalMin: 12, normalMax: 17, normalText: "12 – 17", showFlag: true },
+        { id: "hct", name: "Hematocrit", unit: "%", normalMin: 37, normalMax: 51, normalText: "37 – 51", showFlag: true },
+        { id: "rbc", name: "RBC Count", unit: "x10⁶/µL", normalMin: 4.2, normalMax: 5.4, normalText: "4.2 – 5.4", showFlag: true },
+        { id: "wbc", name: "WBC Count", unit: "x10³/µL", normalMin: 5, normalMax: 10, normalText: "5 – 10", showFlag: true },
+        { id: "plt", name: "Platelet Count", unit: "x10³/µL", normalMin: 150, normalMax: 400, normalText: "150 – 400", showFlag: true },
+        { id: "mcv", name: "MCV", unit: "fL", normalMin: 80, normalMax: 100, normalText: "80 – 100", showFlag: true },
+        { id: "mch", name: "MCH", unit: "pg", normalMin: 27, normalMax: 33, normalText: "27 – 33", showFlag: true },
+        { id: "mchc", name: "MCHC", unit: "g/dL", normalMin: 32, normalMax: 36, normalText: "32 – 36", showFlag: true }
       ]
     },
     {
       group: "Differential Count",
       tests: [
-        { id: "seg", name: "Segmenters", unit: "%", normalMin: 50, normalMax: 70, normalText: "50 – 70" },
-        { id: "lym", name: "Lymphocytes", unit: "%", normalMin: 20, normalMax: 40, normalText: "20 – 40" },
-        { id: "mono", name: "Monocytes", unit: "%", normalMin: 2, normalMax: 8, normalText: "2 – 8" },
-        { id: "eos", name: "Eosinophils", unit: "%", normalMin: 1, normalMax: 4, normalText: "1 – 4" },
-        { id: "baso", name: "Basophils", unit: "%", normalMin: 0, normalMax: 1, normalText: "0 – 1" }
+        { id: "seg", name: "Segmenters", unit: "%", normalMin: 50, normalMax: 70, normalText: "50 – 70", showFlag: true },
+        { id: "lym", name: "Lymphocytes", unit: "%", normalMin: 20, normalMax: 40, normalText: "20 – 40", showFlag: true },
+        { id: "mono", name: "Monocytes", unit: "%", normalMin: 2, normalMax: 8, normalText: "2 – 8", showFlag: true },
+        { id: "eos", name: "Eosinophils", unit: "%", normalMin: 1, normalMax: 4, normalText: "1 – 4", showFlag: true },
+        { id: "baso", name: "Basophils", unit: "%", normalMin: 0, normalMax: 1, normalText: "0 – 1", showFlag: true }
       ]
     },
     {
       group: "ESR / Bleeding",
       tests: [
-        { id: "esr", name: "ESR", unit: "mm/hr", normalMin: 0, normalMax: 20, normalText: "0 – 20" },
-        { id: "bt", name: "Bleeding Time", unit: "min", normalMin: 1, normalMax: 3, normalText: "1 – 3" },
-        { id: "ct", name: "Clotting Time", unit: "min", normalMin: 5, normalMax: 11, normalText: "5 – 11" }
+        { id: "esr", name: "ESR", unit: "mm/hr", normalMin: 0, normalMax: 20, normalText: "0 – 20", showFlag: true },
+        { id: "bt", name: "Bleeding Time", unit: "min", normalMin: 1, normalMax: 3, normalText: "1 – 3", showFlag: true },
+        { id: "ct", name: "Clotting Time", unit: "min", normalMin: 5, normalMax: 11, normalText: "5 – 11", showFlag: true }
       ]
     }
   ],
@@ -136,47 +136,47 @@ export const DEFAULT_TESTS = {
     {
       group: "Blood Sugar",
       tests: [
-        { id: "fbs", name: "Fasting Blood Sugar", unit: "mg/dL", normalMin: 70, normalMax: 105, normalText: "70 – 105" },
-        { id: "ppbs", name: "2 hrs. PPBS", unit: "mg/dL", normalMax: 200, normalText: "< 200" },
-        { id: "rbs", name: "Random Blood Sugar", unit: "mg/dL", normalMax: 200, normalText: "< 200" }
+        { id: "fbs", name: "Fasting Blood Sugar", unit: "mg/dL", normalMin: 70, normalMax: 105, normalText: "70 – 105", showFlag: true },
+        { id: "ppbs", name: "2 hrs. PPBS", unit: "mg/dL", normalMax: 200, normalText: "< 200", showFlag: true },
+        { id: "rbs", name: "Random Blood Sugar", unit: "mg/dL", normalMax: 200, normalText: "< 200", showFlag: true }
       ]
     },
     {
       group: "Cardiac / Lipid Panel",
       tests: [
-        { id: "tchol", name: "Total Cholesterol", unit: "mg/dL", normalMax: 200, normalText: "< 200" },
-        { id: "trig", name: "Triglycerides", unit: "mg/dL", normalMax: 150, normalText: "< 150" },
-        { id: "hdl", name: "HDL Cholesterol", unit: "mg/dL", normalMin: 36, normalMax: 60, normalText: "36 – 60" },
-        { id: "ldl", name: "LDL Cholesterol", unit: "mg/dL", normalMax: 150, normalText: "< 150" }
+        { id: "tchol", name: "Total Cholesterol", unit: "mg/dL", normalMax: 200, normalText: "< 200", showFlag: true },
+        { id: "trig", name: "Triglycerides", unit: "mg/dL", normalMax: 150, normalText: "< 150", showFlag: true },
+        { id: "hdl", name: "HDL Cholesterol", unit: "mg/dL", normalMin: 36, normalMax: 60, normalText: "36 – 60", showFlag: true },
+        { id: "ldl", name: "LDL Cholesterol", unit: "mg/dL", normalMax: 150, normalText: "< 150", showFlag: true }
       ]
     },
     {
       group: "Kidney Function",
       tests: [
-        { id: "bun", name: "BUN", unit: "mg/dL", normalMin: 15, normalMax: 39, normalText: "15 – 39" },
-        { id: "creat", name: "Creatinine", unit: "mg/dL", normalMin: 0.4, normalMax: 1.4, normalText: "0.4 – 1.4" },
-        { id: "uric", name: "Uric Acid", unit: "mg/dL", normalMin: 2.6, normalMax: 7.2, normalText: "2.6 – 7.2" }
+        { id: "bun", name: "BUN", unit: "mg/dL", normalMin: 15, normalMax: 39, normalText: "15 – 39", showFlag: true },
+        { id: "creat", name: "Creatinine", unit: "mg/dL", normalMin: 0.4, normalMax: 1.4, normalText: "0.4 – 1.4", showFlag: true },
+        { id: "uric", name: "Uric Acid", unit: "mg/dL", normalMin: 2.6, normalMax: 7.2, normalText: "2.6 – 7.2", showFlag: true }
       ]
     },
     {
       group: "Liver Function",
       tests: [
-        { id: "sgpt", name: "SGPT / ALT", unit: "IU/L", normalMin: 0, normalMax: 41, normalText: "0 – 41" },
-        { id: "sgot", name: "SGOT / AST", unit: "IU/L", normalMin: 0, normalMax: 40, normalText: "0 – 40" },
-        { id: "tbili", name: "Total Bilirubin", unit: "mg/dL", normalMin: 0.1, normalMax: 1.2, normalText: "0.1 – 1.2" }
+        { id: "sgpt", name: "SGPT / ALT", unit: "IU/L", normalMin: 0, normalMax: 41, normalText: "0 – 41", showFlag: true },
+        { id: "sgot", name: "SGOT / AST", unit: "IU/L", normalMin: 0, normalMax: 40, normalText: "0 – 40", showFlag: true },
+        { id: "tbili", name: "Total Bilirubin", unit: "mg/dL", normalMin: 0.1, normalMax: 1.2, normalText: "0.1 – 1.2", showFlag: true }
       ]
     },
     {
       group: "Electrolytes",
       tests: [
-        { id: "sodium", name: "Sodium", unit: "mmol/L", normalMin: 135, normalMax: 145, normalText: "135 – 145" },
-        { id: "potassium", name: "Potassium", unit: "mmol/L", normalMin: 3.5, normalMax: 5.5, normalText: "3.5 – 5.5" }
+        { id: "sodium", name: "Sodium", unit: "mmol/L", normalMin: 135, normalMax: 145, normalText: "135 – 145", showFlag: true },
+        { id: "potassium", name: "Potassium", unit: "mmol/L", normalMin: 3.5, normalMax: 5.5, normalText: "3.5 – 5.5", showFlag: true }
       ]
     },
     {
       group: "Other Tests",
       tests: [
-        { id: "hba1c", name: "Glycated Hemoglobin (HbA1c)", unit: "%", normalMin: 3.5, normalMax: 6.0, normalText: "3.5 – 6.0" }
+        { id: "hba1c", name: "Glycated Hemoglobin (HbA1c)", unit: "%", normalMin: 3.5, normalMax: 6.0, normalText: "3.5 – 6.0", showFlag: true }
       ]
     }
   ],
@@ -222,25 +222,25 @@ export const DEFAULT_TESTS = {
     {
       group: "Hepatitis Markers",
       tests: [
-        { id: "hbsag", name: "HBsAg", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"] }
+        { id: "hbsag", name: "HBsAg", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"], showFlag: false }
       ]
     },
     {
       group: "Infectious Disease",
       tests: [
-        { id: "typhigm", name: "Typhidot IgM", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Positive", "Negative"], showBrand: true, brands: ["CTK", "INTEC"] },
-        { id: "typhigg", name: "Typhidot IgG", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"] },
-        { id: "vdrl", name: "VDRL / RPR", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"] },
-        { id: "hiv", name: "HIV 1 & 2", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"] },
-        { id: "dengue", name: "Dengue NS1", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"] }
+        { id: "typhigm", name: "Typhidot IgM", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Positive", "Negative"], showBrand: true, brands: ["CTK", "INTEC"], showFlag: false },
+        { id: "typhigg", name: "Typhidot IgG", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"], showFlag: false },
+        { id: "vdrl", name: "VDRL / RPR", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"], showFlag: false },
+        { id: "hiv", name: "HIV 1 & 2", unit: "", normalText: "Non-reactive", inputType: "dropdown", options: ["NON-REACTIVE", "REACTIVE"], showFlag: false },
+        { id: "dengue", name: "Dengue NS1", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"], showFlag: false }
       ]
     },
     {
       group: "Pregnancy / Hormones",
       tests: [
-        { id: "preg", name: "Pregnancy Test (hCG)", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"], showBrand: true, brands: ["CTK", "Partners", "Sure-Guard", "ADVAN"] },
-        { id: "tsh", name: "TSH", unit: "mIU/L", normalMin: 0.4, normalMax: 4.0, normalText: "0.4 – 4.0" },
-        { id: "ft4", name: "Free T4", unit: "ng/dL", normalMin: 0.8, normalMax: 1.8, normalText: "0.8 – 1.8" }
+        { id: "preg", name: "Pregnancy Test (hCG)", unit: "", normalText: "Negative", inputType: "dropdown", options: ["Negative", "Positive"], showBrand: true, brands: ["CTK", "Partners", "Sure-Guard", "ADVAN"], showFlag: false },
+        { id: "tsh", name: "TSH", unit: "mIU/L", normalMin: 0.4, normalMax: 4.0, normalText: "0.4 – 4.0", showFlag: true },
+        { id: "ft4", name: "Free T4", unit: "ng/dL", normalMin: 0.8, normalMax: 1.8, normalText: "0.8 – 1.8", showFlag: true }
       ]
     }
   ],
@@ -248,9 +248,9 @@ export const DEFAULT_TESTS = {
     {
       group: "Blood Typing",
       tests: [
-        { id: "abo", name: "ABO Blood Type", unit: "", normalText: "A / B / AB / O", inputType: "dropdown", options: ["A", "B", "O", "AB"] },
-        { id: "rh", name: "Rh Factor", unit: "", normalText: "Positive / Negative", inputType: "dropdown", options: ["POSITIVE", "NEGATIVE"] },
-        { id: "crossmatch", name: "Cross Match", unit: "", normalText: "Compatible", inputType: "dropdown", options: ["Compatible", "Incompatible"] }
+        { id: "abo", name: "ABO Blood Type", unit: "", normalText: "A / B / AB / O", inputType: "dropdown", options: ["A", "B", "O", "AB"], showFlag: false },
+        { id: "rh", name: "Rh Factor", unit: "", normalText: "Positive / Negative", inputType: "dropdown", options: ["POSITIVE", "NEGATIVE"], showFlag: false },
+        { id: "crossmatch", name: "Cross Match", unit: "", normalText: "Compatible", inputType: "dropdown", options: ["Compatible", "Incompatible"], showFlag: false }
       ]
     }
   ],
@@ -294,8 +294,8 @@ export const DEFAULT_TESTS = {
     {
       group: "Coagulation Studies",
       tests: [
-        { id: "pt", name: "Prothrombin Time (PT)", unit: "sec", normalMin: 11, normalMax: 14, normalText: "11 – 14" },
-        { id: "aptt", name: "Activated Partial Thromboplastin Time (APTT)", unit: "sec", normalMin: 25, normalMax: 35, normalText: "25 – 35" }
+        { id: "pt", name: "Prothrombin Time (PT)", unit: "sec", normalMin: 11, normalMax: 14, normalText: "11 – 14", showFlag: true },
+        { id: "aptt", name: "Activated Partial Thromboplastin Time (APTT)", unit: "sec", normalMin: 25, normalMax: 35, normalText: "25 – 35", showFlag: true }
       ]
     }
   ],
@@ -303,7 +303,7 @@ export const DEFAULT_TESTS = {
     {
       group: "Other Tests",
       tests: [
-        { id: "esr", name: "ESR", unit: "mm/hr", normalMin: 0, normalMax: 20, normalText: "0 – 20" }
+        { id: "esr", name: "ESR", unit: "mm/hr", normalMin: 0, normalMax: 20, normalText: "0 – 20", showFlag: true }
       ]
     }
   ]

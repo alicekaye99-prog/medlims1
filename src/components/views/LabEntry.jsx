@@ -33,7 +33,9 @@ export function LabEntry({
   const [showPatientDropdown, setShowPatientDropdown] = useState(false);
   const patientDropdownRef = useRef(null);
 
-  // Debounce search query for instant, lag-free typing performance
+  // Exempt sections where automated HI/LO flags are excluded
+  const isExemptSection = section === "urinalysis" || section === "fecalysis";
+
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedPatientSearch(patientSearch);
@@ -63,7 +65,7 @@ export function LabEntry({
 
       if (nameMatch || pidMatch || idMatch) {
         list.push(p);
-        if (list.length >= 15) break; // Limit dropdown DOM nodes to 15 items for lightning speed
+        if (list.length >= 15) break;
       }
     }
     return list;
@@ -198,7 +200,6 @@ export function LabEntry({
     return list;
   }, [secGroups, ticked, isFormBasedSection]);
 
-  // Strict Un-bypassable Staff Field Validation Helper
   const validateStaff = () => {
     if (!pathologist || !pathologist.trim()) {
       const msg = "Pathologist is required. Please select or enter the Pathologist before proceeding.";
@@ -266,7 +267,6 @@ export function LabEntry({
       return;
     }
 
-    // Strict validation: Pathologist & Performed By MUST be filled
     if (!validateStaff()) {
       return;
     }
@@ -292,15 +292,17 @@ export function LabEntry({
         if (cnt) val = val ? `${cnt} - ${val}` : cnt;
       }
 
-      // Automatic flagging is strictly reserved for Blood Chemistry
-      const flag = section === "bloodchem" ? getFlag(t, val) : "";
+      const flag = (!isExemptSection && t.showFlag !== false) ? getFlag(t, val) : "";
+      const refFormatted = t.normalText || (t.normalMin !== undefined && t.normalMax !== undefined ? `${t.normalMin} - ${t.normalMax}` : (t.normalMin !== undefined ? `≥ ${t.normalMin}` : (t.normalMax !== undefined ? `≤ ${t.normalMax}` : "")));
+
       return {
         testId: t.id,
         testName: t.name,
         groupName: t.groupName,
         value: val,
         unit: t.unit || "",
-        normalRange: t.normalText || (t.normalMin !== undefined ? `${t.normalMin} - ${t.normalMax}` : ""),
+        normalRange: refFormatted,
+        normalText: t.normalText || refFormatted,
         normalMin: t.normalMin,
         normalMax: t.normalMax,
         flag: flag,
@@ -391,6 +393,7 @@ export function LabEntry({
 
   const getRefText = (test) => {
     if (test.normalText) return test.normalText;
+    if (test.normalRange) return test.normalRange;
     if (test.normalMin !== undefined && test.normalMax !== undefined) return `${test.normalMin} – ${test.normalMax}`;
     if (test.normalMin !== undefined) return `≥ ${test.normalMin}`;
     if (test.normalMax !== undefined) return `≤ ${test.normalMax}`;
@@ -402,7 +405,7 @@ export function LabEntry({
     const isDropdown = test.inputType === "dropdown" || (Array.isArray(test.options) && test.options.length > 0);
     const useManual = !!manualMode[test.id];
     const refStr = getRefText(test);
-    const flag = (section === "bloodchem" && val) ? getFlag(test, val) : "";
+    const flag = (!isExemptSection && test.showFlag !== false && val) ? getFlag(test, val) : "";
 
     return (
       <div key={test.id} style={{ padding: "10px 14px", borderBottom: `1px solid ${C.border}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16 }}>
@@ -467,7 +470,7 @@ export function LabEntry({
 
           {test.unit && <span style={{ fontSize: 11, color: C.muted, minWidth: 32 }}>{test.unit}</span>}
 
-          {section === "bloodchem" && (
+          {!isExemptSection && (
             flag ? (
               <span style={{ padding: "2px 6px", borderRadius: 8, fontSize: 10, fontWeight: 700, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
                 {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
@@ -631,8 +634,6 @@ export function LabEntry({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 16, pb: 70, position: "relative" }}>
-      
-      {/* Toast Notif */}
       {toastMsg && (
         <div style={{ position: "fixed", bottom: 80, right: 24, background: C.primary, color: "#fff", padding: "10px 18px", borderRadius: 8, zIndex: 2000, fontWeight: 600, boxShadow: "0 10px 25px rgba(0,0,0,0.2)", display: "flex", alignItems: "center", gap: 8 }}>
           <Icon name="check" size={16} color={C.success} />
@@ -640,7 +641,6 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Form Header */}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <div>
           <h1 style={{ fontSize: 18, fontWeight: 700, color: C.text, margin: 0 }}>
@@ -658,7 +658,6 @@ export function LabEntry({
         </div>
       </div>
 
-      {/* Draft Banner */}
       {preDraft && (
         <div style={{ background: C.warningLight, border: "1px solid #fde68a", color: "#92400e", padding: "10px 14px", borderRadius: 8, fontSize: 12.5, fontWeight: 600, display: "flex", alignItems: "center", gap: 8 }}>
           <Icon name="hospitalinfo" size={18} color="#92400e" />
@@ -666,10 +665,7 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Visually Distinct Header Card with overflow: visible so recent patients dropdown is never cut off */}
       <Card style={{ padding: 12, display: "grid", gridTemplateColumns: "310px 1fr", gap: 12, background: "#ffffff", overflow: "visible" }}>
-        
-        {/* Left Sub-Card: Patient Demographics Panel */}
         <div style={{ background: "#eff6ff", borderLeft: "4px solid #2563eb", border: "1px solid #bfdbfe", borderRadius: 10, padding: "10px 14px", display: "flex", flexDirection: "column", gap: 6, position: "relative" }} ref={patientDropdownRef}>
           <div style={{ fontSize: 10, fontWeight: 800, color: "#1d4ed8", textTransform: "uppercase", letterSpacing: "0.06em", display: "flex", alignItems: "center", gap: 6 }}>
             <Icon name="patients" size={14} color="#1d4ed8" />
@@ -743,7 +739,6 @@ export function LabEntry({
           </div>
         </div>
 
-        {/* Right Sub-Card: Clinical Metadata & Staff Panel in 1 Uncropped 5-Column Grid Row (Date & Time recorded silently behind the scenes) */}
         <div style={{ background: "#f8fafc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
             Clinical Staff & Ward Metadata
@@ -825,7 +820,6 @@ export function LabEntry({
         </div>
       </Card>
 
-      {/* Urinalysis Layout */}
       {section === "urinalysis" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -870,7 +864,6 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Fecalysis Layout */}
       {section === "fecalysis" && (
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
           <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
@@ -898,7 +891,6 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Catalog-based Sections */}
       {!isFormBasedSection && (
         <div style={{ display: "grid", gridTemplateColumns: "320px 1fr", gap: 16 }}>
           <Card style={{ padding: 14, display: "flex", flexDirection: "column", gap: 10 }}>
@@ -990,7 +982,7 @@ export function LabEntry({
                   const refStr = getRefText(test);
                   const isDropdown = test.inputType === "dropdown" || (Array.isArray(test.options) && test.options.length > 0);
                   const useManual = !!manualMode[test.id];
-                  const flag = (section === "bloodchem" && val) ? getFlag(test, val) : "";
+                  const flag = (!isExemptSection && test.showFlag !== false && val) ? getFlag(test, val) : "";
 
                   return (
                     <div key={test.id} style={{ padding: "10px 16px", borderBottom: `1px solid ${C.border}`, display: "grid", gridTemplateColumns: "1fr 220px 100px", alignItems: "center" }}>
@@ -1046,7 +1038,7 @@ export function LabEntry({
                       </div>
 
                       <div style={{ textAlign: "right" }}>
-                        {section === "bloodchem" ? (
+                        {!isExemptSection ? (
                           flag ? (
                             <span style={{ padding: "2px 8px", borderRadius: 10, fontSize: 10, fontWeight: 800, background: flag === "HI" ? C.dangerLight : C.accentLight, color: flag === "HI" ? C.danger : C.accent }}>
                               {flag === "HI" ? "▲ HIGH" : "▼ LOW"}
@@ -1081,7 +1073,6 @@ export function LabEntry({
         </div>
       )}
 
-      {/* Remarks Section */}
       <Card style={{ marginTop: 8 }}>
         <div style={{ padding: 16, display: "flex", flexDirection: "column", gap: 6 }}>
           <label style={{ fontSize: 11, fontWeight: 700, color: C.muted, textTransform: "uppercase" }}>
@@ -1097,7 +1088,6 @@ export function LabEntry({
         </div>
       </Card>
 
-      {/* Sticky Bottom Action Bar */}
       <div
         style={{
           position: "fixed",

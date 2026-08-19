@@ -52,31 +52,72 @@ export const fmtDate = (d) => {
   }
 };
 
+/**
+ * Universal Auto-Flagging Engine for all Numerical Lab Values
+ * Evaluates min/max numerical bounds and parses textual reference ranges across all modules
+ * (e.g. "12 – 17", "< 200", "≤ 150", "≥ 36", "0.4 - 4.0", "11 - 14 sec", "Up to 20")
+ */
 export const getFlag = (t, val) => {
   if (val === null || val === undefined || val === "") return "";
   const valStr = String(val).trim();
   if (!t) return "";
+  if (t.showFlag === false) return "";
 
-  const match = valStr.match(/^([><]=?|~)?\s*(-?\d+(?:\.\d+)?)/);
+  // Extract numerical value, stripping commas (e.g. 1,000 -> 1000) and recognizing operators
+  const cleanedVal = valStr.replace(/(\d),(\d)/g, "$1$2");
+  const match = cleanedVal.match(/^([><]=?|≤|≥|~)?\s*(-?\d+(?:\.\d+)?)/);
   if (!match) return "";
 
   const op = match[1] || "";
   const n = parseFloat(match[2]);
   if (isNaN(n)) return "";
 
-  const mn = parseFloat(t.normalMin);
-  const mx = parseFloat(t.normalMax);
-  const hasMin = t.normalMin !== undefined && t.normalMin !== "" && !isNaN(mn);
-  const hasMax = t.normalMax !== undefined && t.normalMax !== "" && !isNaN(mx);
+  let mnRaw = t.normalMin;
+  let mxRaw = t.normalMax;
 
-  if (op === ">" || op === ">=") {
+  // Fallback text parsing if either min or max is not directly defined
+  const refText = t.normalText || t.normalRange || t.referenceRange || "";
+  if (refText) {
+    const refTextStr = String(refText).trim().replace(/(\d),(\d)/g, "$1$2");
+    if (mnRaw === undefined || mnRaw === "" || mnRaw === null || mxRaw === undefined || mxRaw === "" || mxRaw === null) {
+      // 1. Range match: "12 - 17", "12.5 – 18.0", "70 to 105", "0.40 - 1.40"
+      const rangeMatch = refTextStr.match(/(-?\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(-?\d+(?:\.\d+)?)/i);
+      if (rangeMatch) {
+        if (mnRaw === undefined || mnRaw === "" || mnRaw === null) mnRaw = rangeMatch[1];
+        if (mxRaw === undefined || mxRaw === "" || mxRaw === null) mxRaw = rangeMatch[2];
+      } else {
+        // 2. Upper-bound match: "< 200", "<= 150", "≤ 150", "up to 20", "below 200", "less than 200"
+        const lessMatch = refTextStr.match(/(?:<=|≤|<|up\s+to|below|under|less\s+than)\s*(-?\d+(?:\.\d+)?)/i);
+        if (lessMatch && (mxRaw === undefined || mxRaw === "" || mxRaw === null)) {
+          mxRaw = lessMatch[1];
+        }
+        // 3. Lower-bound match: "> 60", ">= 36", "≥ 36", "above 36", "over 36", "greater than 36"
+        const greaterMatch = refTextStr.match(/(?:>=|≥|>|above|over|greater\s+than)\s*(-?\d+(?:\.\d+)?)/i);
+        if (greaterMatch && (mnRaw === undefined || mnRaw === "" || mnRaw === null)) {
+          mnRaw = greaterMatch[1];
+        }
+      }
+    }
+  }
+
+  const mn = (mnRaw !== undefined && mnRaw !== "" && mnRaw !== null && String(mnRaw).toLowerCase() !== "null" && String(mnRaw).toLowerCase() !== "undefined") ? parseFloat(mnRaw) : NaN;
+  const mx = (mxRaw !== undefined && mxRaw !== "" && mxRaw !== null && String(mxRaw).toLowerCase() !== "null" && String(mxRaw).toLowerCase() !== "undefined") ? parseFloat(mxRaw) : NaN;
+
+  const hasMin = !isNaN(mn);
+  const hasMax = !isNaN(mx);
+
+  if (!hasMin && !hasMax) return "";
+
+  // Operator-based comparisons (e.g. result typed as "> 200" or "< 10")
+  if (op === ">" || op === ">=" || op === "≥") {
     if (hasMax && n >= mx) return "HI";
     if (hasMin && n <= mn) return "HI";
-  } else if (op === "<" || op === "<=") {
+  } else if (op === "<" || op === "<=" || op === "≤") {
     if (hasMin && n <= mn) return "LO";
     if (hasMax && n <= mx) return "LO";
   }
 
+  // Standard numerical interval checks
   if (hasMin && n < mn) return "LO";
   if (hasMax && n > mx) return "HI";
   return "";
@@ -185,7 +226,6 @@ export const Field = ({ label, children, style = {} }) => (
   </div>
 );
 
-/* Custom Non-Blocking Alert/Confirm Modal Component */
 export function DialogModal({ dialog, onClose }) {
   if (!dialog) return null;
   const { title, message, type = "alert", onConfirm } = dialog;

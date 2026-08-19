@@ -1,4 +1,4 @@
-import React from "react";
+﻿import React from "react";
 
 export const uid = () => Math.random().toString(36).slice(2, 9);
 
@@ -56,6 +56,7 @@ export const getFlag = (t, val) => {
   if (val === null || val === undefined || val === "") return "";
   const valStr = String(val).trim();
   if (!t) return "";
+  if (t.showFlag === false) return "";
 
   const match = valStr.match(/^([><]=?|~)?\s*(-?\d+(?:\.\d+)?)/);
   if (!match) return "";
@@ -64,10 +65,28 @@ export const getFlag = (t, val) => {
   const n = parseFloat(match[2]);
   if (isNaN(n)) return "";
 
-  const mn = parseFloat(t.normalMin);
-  const mx = parseFloat(t.normalMax);
-  const hasMin = t.normalMin !== undefined && t.normalMin !== "" && !isNaN(mn);
-  const hasMax = t.normalMax !== undefined && t.normalMax !== "" && !isNaN(mx);
+  let mnRaw = t.normalMin;
+  let mxRaw = t.normalMax;
+
+  if ((mnRaw === undefined || mnRaw === "" || mnRaw === null) &&
+      (mxRaw === undefined || mxRaw === "" || mxRaw === null) &&
+      t.normalText) {
+    const rangeMatch = String(t.normalText).match(/(-?\d+(?:\.\d+)?)\s*(?:-|–|—|to)\s*(-?\d+(?:\.\d+)?)/i);
+    if (rangeMatch) {
+      mnRaw = rangeMatch[1];
+      mxRaw = rangeMatch[2];
+    } else {
+      const lessMatch = String(t.normalText).match(/<\s*(-?\d+(?:\.\d+)?)/);
+      if (lessMatch) mxRaw = lessMatch[1];
+      const greaterMatch = String(t.normalText).match(/>\s*(-?\d+(?:\.\d+)?)/);
+      if (greaterMatch) mnRaw = greaterMatch[1];
+    }
+  }
+
+  const mn = parseFloat(mnRaw);
+  const mx = parseFloat(mxRaw);
+  const hasMin = mnRaw !== undefined && mnRaw !== "" && mnRaw !== null && !isNaN(mn);
+  const hasMax = mxRaw !== undefined && mxRaw !== "" && mxRaw !== null && !isNaN(mx);
 
   if (op === ">" || op === ">=") {
     if (hasMax && n >= mx) return "HI";
@@ -185,7 +204,6 @@ export const Field = ({ label, children, style = {} }) => (
   </div>
 );
 
-/* Custom Non-Blocking Alert/Confirm Modal Component */
 export function DialogModal({ dialog, onClose }) {
   if (!dialog) return null;
   const { title, message, type = "alert", onConfirm } = dialog;
