@@ -12,6 +12,9 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
   const PX2MM_Y = HALF / 412;
   const PX2MM_X = W / 500;
 
+  // Facility Classification: Only Hospital shows Ward / Room
+  const isHospital = (hospitalInfo?.facilityType || "Hospital") === "Hospital";
+
   const secId = (result?.section || "").toLowerCase();
   const tpl = getTemplate(secId) || {};
   const B = tpl.blocks || {};
@@ -46,7 +49,6 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
     : "—";
 
   const displayName = result?.patientName || patient?.name || "—";
-  const displayMrn = result?.patientMrn || patient?.mrn || patient?.pid || "—";
 
   const floatImgs = tpl.floatImages || [];
   floatImgs.filter(fi => fi.behindText).forEach(fi => {
@@ -61,7 +63,7 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
   doc.setTextColor(...headerColor);
   doc.text(clinicName, W / 2, yHeader, { align: "center" });
 
-  const yDept = yMM("deptLabel", 50);
+  const yDept = yMM("deptLabel", 22);
   doc.setFont("times", "normal");
   doc.setFontSize(fsMM("deptLabel", 10));
   doc.setTextColor(...grey);
@@ -69,15 +71,15 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
 
   if (tpl.showAddress !== false && address) {
     doc.setFontSize(fsMM("addressLine", 9));
-    doc.text(address, W / 2, yMM("addressLine", 64), { align: "center" });
+    doc.text(address, W / 2, yMM("addressLine", 34), { align: "center" });
   }
 
   if (tpl.showPhone !== false && phone) {
     doc.setFontSize(fsMM("phoneLine", 9));
-    doc.text("Tel: " + phone, W / 2, yMM("phoneLine", 76), { align: "center" });
+    doc.text("Tel: " + phone, W / 2, yMM("phoneLine", 44), { align: "center" });
   }
 
-  const yTitle = yMM("reportTitle", 100);
+  const yTitle = yMM("reportTitle", 58);
   doc.setFont("times", "bold");
   doc.setFontSize(fsMM("reportTitle", 13));
   doc.setTextColor(...headerColor);
@@ -87,7 +89,7 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
   doc.setLineWidth(0.6);
   doc.line(8, yTitle + 3, W - 8, yTitle + 3);
 
-  const yMeta = yMM("patientInfo", 130);
+  const yMeta = yMM("patientInfo", 76);
   const piFS = fsMM("patientInfo", 10);
   doc.setFont("times", "normal");
   doc.setFontSize(piFS);
@@ -102,11 +104,17 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
     ["Date of Birth:", dobStr],
   ];
 
-  const metaRight = [
-    ["Date & Time:", dateTime],
-    ["Ward / Room:", result?.ward ? result.ward : "—"],
-    ["Physician:", result?.physician || "—"],
-  ];
+  // If Freestanding / RHU Lab, omit Ward / Room line completely
+  const metaRight = isHospital
+    ? [
+        ["Date & Time:", dateTime],
+        ["Ward / Room:", result?.ward ? result.ward : "—"],
+        ["Physician:", result?.physician || "—"],
+      ]
+    : [
+        ["Date & Time:", dateTime],
+        ["Physician:", result?.physician || "—"],
+      ];
 
   let my = yMeta;
   metaLeft.forEach((row, idx) => {
@@ -123,10 +131,10 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
   doc.setLineWidth(0.3);
   doc.line(8, my, W - 8, my);
 
-  const SIG_Y = yMM("signatures", 520);
+  const SIG_Y = yMM("signatures", 300);
   if (hospitalInfo?.showLogoInPDF && hospitalInfo?.logoUri) {
     try {
-      const ls = 75;
+      const ls = 70;
       const centerY = my + ((SIG_Y - my) / 2);
       doc.saveGraphicsState();
       doc.setGState(new doc.GState({ opacity: 0.08 }));
@@ -135,7 +143,7 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
     } catch (e) {}
   }
 
-  const yTable = yMM("resultsTable", 220);
+  const yTable = yMM("resultsTable", 120);
   const tblFS = fsMM("resultsTable", 9);
   const tblRowSpacing = bGet("resultsTable", "rowSpacing", 1.4);
   const isUrinalysis = secId === "urinalysis";
@@ -290,7 +298,6 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
         lastGroup = l.groupName;
       }
       
-      // Indent test parameters under group headers (except hematology)
       const displayNameText = (hasGroups && !isHematology) ? `    ${l.testName}` : l.testName;
       
       bodyRows.push([
@@ -340,7 +347,7 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
   // Remarks
   if (result?.remarks || result?.remark) {
     const remarkText = result.remarks || result.remark;
-    const remarkY = Math.min(lastTableFinalY + 4, SIG_Y - 14);
+    const remarkY = Math.min(lastTableFinalY + 3, SIG_Y - 12);
     doc.setFont("times", "bold"); doc.setFontSize(8); doc.setTextColor(...black);
     doc.text("REMARKS / CLINICAL IMPRESSION:", 10, remarkY);
     doc.setFont("times", "italic"); doc.setFontSize(8); doc.setTextColor(...grey);
@@ -348,7 +355,7 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
     doc.text(remarkLines, 60, remarkY);
   }
 
-  // Individual Signatures Block (Signature image centered vertically directly on the line)
+  // Individual Signatures Block
   const sigFS = fsMM("signatures", 8);
   const staffArr = Array.isArray(staff) ? staff : [];
   const getEsig = (name) => staffArr.find((s) => s && s.name === name)?.eSignature || staffArr.find((s) => s && s.name === name)?.signatureUri || null;
@@ -371,7 +378,6 @@ export async function generateResultPDFDataUri(result, patient, hospitalInfo, st
     const esigSrc = getEsig(name);
     if (esigSrc && name) {
       try { 
-        // Position image center directly on the signature line
         doc.addImage(esigSrc, "AUTO", x - 20, customY - 7, 40, 14); 
       } catch (e) {}
     }
@@ -434,7 +440,6 @@ export async function generateBatchPDFDataUri(results, patients, hospitalInfo, s
     }
     isFirst = false;
 
-    // Render each result report on its page
     await renderSingleReportToDoc(doc, result, pt, hospitalInfo, staff);
   }
 
@@ -455,6 +460,9 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
   const HALF = 177.8;
   const PX2MM_Y = HALF / 412;
   const PX2MM_X = W / 500;
+
+  // Facility Classification: Only Hospital shows Ward / Room
+  const isHospital = (hospitalInfo?.facilityType || "Hospital") === "Hospital";
 
   const secId = (result?.section || "").toLowerCase();
   const tpl = getTemplate(secId) || {};
@@ -491,14 +499,13 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
 
   const displayName = result?.patientName || patient?.name || "—";
 
-  // Header
   const yHeader = yMM("clinicHeader", 10);
   doc.setFont("times", bGet("clinicHeader", "bold", true) ? "bold" : "normal");
   doc.setFontSize(fsMM("clinicHeader", 14));
   doc.setTextColor(...headerColor);
   doc.text(clinicName, W / 2, yHeader, { align: "center" });
 
-  const yDept = yMM("deptLabel", 50);
+  const yDept = yMM("deptLabel", 22);
   doc.setFont("times", "normal");
   doc.setFontSize(fsMM("deptLabel", 10));
   doc.setTextColor(...grey);
@@ -506,15 +513,15 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
 
   if (tpl.showAddress !== false && address) {
     doc.setFontSize(fsMM("addressLine", 9));
-    doc.text(address, W / 2, yMM("addressLine", 64), { align: "center" });
+    doc.text(address, W / 2, yMM("addressLine", 34), { align: "center" });
   }
 
   if (tpl.showPhone !== false && phone) {
     doc.setFontSize(fsMM("phoneLine", 9));
-    doc.text("Tel: " + phone, W / 2, yMM("phoneLine", 76), { align: "center" });
+    doc.text("Tel: " + phone, W / 2, yMM("phoneLine", 44), { align: "center" });
   }
 
-  const yTitle = yMM("reportTitle", 100);
+  const yTitle = yMM("reportTitle", 58);
   doc.setFont("times", "bold");
   doc.setFontSize(fsMM("reportTitle", 13));
   doc.setTextColor(...headerColor);
@@ -524,8 +531,7 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
   doc.setLineWidth(0.6);
   doc.line(8, yTitle + 3, W - 8, yTitle + 3);
 
-  // Demographics
-  const yMeta = yMM("patientInfo", 130);
+  const yMeta = yMM("patientInfo", 76);
   const piFS = fsMM("patientInfo", 10);
   doc.setFont("times", "normal");
   doc.setFontSize(piFS);
@@ -540,11 +546,16 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
     ["Date of Birth:", dobStr],
   ];
 
-  const metaRight = [
-    ["Date & Time:", dateTime],
-    ["Ward / Room:", result?.ward ? result.ward : "—"],
-    ["Physician:", result?.physician || "—"],
-  ];
+  const metaRight = isHospital
+    ? [
+        ["Date & Time:", dateTime],
+        ["Ward / Room:", result?.ward ? result.ward : "—"],
+        ["Physician:", result?.physician || "—"],
+      ]
+    : [
+        ["Date & Time:", dateTime],
+        ["Physician:", result?.physician || "—"],
+      ];
 
   let my = yMeta;
   metaLeft.forEach((row, idx) => {
@@ -561,8 +572,7 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
   doc.setLineWidth(0.3);
   doc.line(8, my, W - 8, my);
 
-  // Results Table
-  const yTable = yMM("resultsTable", 220);
+  const yTable = yMM("resultsTable", 120);
   const tblFS = fsMM("resultsTable", 9);
   const tblRowSpacing = bGet("resultsTable", "rowSpacing", 1.4);
   const isHematology = secId === "hematology";
@@ -581,7 +591,6 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
       lastGroup = l.groupName;
     }
     
-    // Indent test parameters under group headers (except hematology)
     const displayNameText = (hasGroups && !isHematology) ? `    ${l.testName}` : l.testName;
     
     bodyRows.push([
@@ -626,8 +635,7 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
     alternateRowStyles: { fillColor: false },
   });
 
-  // Signatures
-  const SIG_Y = yMM("signatures", 520);
+  const SIG_Y = yMM("signatures", 300);
   const sigFS = fsMM("signatures", 8);
   const staffArr = Array.isArray(staff) ? staff : [];
   const getEsig = (name) => staffArr.find((s) => s && s.name === name)?.eSignature || staffArr.find((s) => s && s.name === name)?.signatureUri || null;
@@ -650,7 +658,6 @@ async function renderSingleReportToDoc(doc, result, patient, hospitalInfo, staff
     const esigSrc = getEsig(name);
     if (esigSrc && name) {
       try { 
-        // Position image center directly on the signature line
         doc.addImage(esigSrc, "AUTO", x - 20, customY - 7, 40, 14); 
       } catch (e) {}
     }

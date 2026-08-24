@@ -326,24 +326,25 @@ export const PRESET_COLORS = [
   "#16A34A", "#059669", "#0D9488", "#0284C7", "#7C3AED", "#C0392B"
 ];
 
-// Distinct field mapping for 3 signature slots: Pathologist (Left), MedTech (Middle), ValidatedBy (Right)
+// Distinct field mapping for 3 signature slots positioned at y: 300px above the 412px half-page fold line
 export const DEFAULT_SIGS = {
   lab: [
-    { id: "sig_pathologist", label: "", role: "Pathologist", field: "pathologist", showLic: true, x: 22, y: 520, fontSize: 8 },
-    { id: "sig_medtech", label: "", role: "Medical Technologist", field: "medtech", showLic: true, x: 50, y: 520, fontSize: 8 },
-    { id: "sig_validator", label: "", role: "Validator / QC", field: "validatedBy", showLic: true, x: 78, y: 520, fontSize: 8 }
+    { id: "sig_pathologist", label: "", role: "Pathologist", field: "pathologist", showLic: true, x: 22, y: 300, fontSize: 8 },
+    { id: "sig_medtech", label: "", role: "Medical Technologist", field: "medtech", showLic: true, x: 50, y: 300, fontSize: 8 },
+    { id: "sig_validator", label: "", role: "Validator / QC", field: "validatedBy", showLic: true, x: 78, y: 300, fontSize: 8 }
   ]
 };
 
+// Default layout coordinates matching the 1:1 half-page (177.8mm) template layout
 export const defaultBlocks = (sLabel) => ({
   clinicHeader: { y: 10, fontSize: 14, color: "#000000", bold: true, align: "center" },
-  deptLabel: { y: 50, fontSize: 10, color: "#555555", bold: false, align: "center" },
-  addressLine: { y: 64, fontSize: 9, color: "#888888", bold: false, align: "center" },
-  phoneLine: { y: 76, fontSize: 9, color: "#888888", bold: false, align: "center" },
-  reportTitle: { y: 100, fontSize: 13, color: null, bold: true, align: "center", text: (sLabel || "").toUpperCase() + " REPORT" },
-  patientInfo: { y: 130, fontSize: 10 },
-  resultsTable: { y: 220, fontSize: 9, rowSpacing: 1.4 },
-  signatures: { y: 520, fontSize: 8 }
+  deptLabel: { y: 22, fontSize: 10, color: "#555555", bold: false, align: "center" },
+  addressLine: { y: 34, fontSize: 9, color: "#888888", bold: false, align: "center" },
+  phoneLine: { y: 44, fontSize: 9, color: "#888888", bold: false, align: "center" },
+  reportTitle: { y: 58, fontSize: 13, color: null, bold: true, align: "center", text: (sLabel || "").toUpperCase() + " REPORT" },
+  patientInfo: { y: 76, fontSize: 10 },
+  resultsTable: { y: 120, fontSize: 9, rowSpacing: 1.4 },
+  signatures: { y: 300, fontSize: 8 }
 });
 
 export function dbLoad(key, fb) {

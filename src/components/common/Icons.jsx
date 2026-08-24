@@ -64,6 +64,19 @@ export function Icon({ name, size = 18, color = "currentColor", style = {} }) {
         </svg>
       );
 
+    case "physicians":
+      return (
+        <svg {...iconProps}>
+          <path d="M19 14v1a7 7 0 0 1-14 0v-1" />
+          <path d="M5 4v6" />
+          <path d="M19 4v6" />
+          <path d="M3 4h4" />
+          <path d="M17 4h4" />
+          <path d="M12 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />
+          <path d="M12 17v-3" />
+        </svg>
+      );
+
     case "personnel":
       return (
         <svg {...iconProps}>

@@ -1,4 +1,4 @@
-﻿import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { C, Btn, inp, Field, Card, uid } from "../../utils/helpers.jsx";
 import { SECTIONS, PRESET_COLORS, getTemplate, saveTemplates, _templates, DEFAULT_SIGS, defaultBlocks } from "../../constants/data.js";
 
@@ -114,12 +114,15 @@ function TemplatePicker({ sections, onSelect }) {
   );
 }
 
-function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
+function TemplateEditorModule({ sectionId, sectionLabel, hospital = {}, onBack }) {
   const [flash, setFlash] = useState(false);
   const tplKey = sectionId || "_master";
   const sLabel = sectionLabel || (tplKey === "_master" ? "Master Template" : tplKey);
   const sec = SECTIONS.find((s) => s.id === sectionId);
   const saved = (_templates.lab || {})[tplKey] || {};
+
+  // Check facility classification
+  const isHospital = (hospital?.facilityType || "Hospital") === "Hospital";
 
   const defaultColor = sec?.color || C.accent;
   const [sectionColor, setSectionColor] = useState(saved.sectionColor || defaultColor);
@@ -151,19 +154,19 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
     { id: "age_sex", label: "Age / Sex" },
     { id: "dob", label: "Date of Birth" },
     { id: "date_time", label: "Date & Time" },
-    { id: "ward", label: "Ward" },
+    ...(isHospital ? [{ id: "ward", label: "Ward" }] : []),
     { id: "physician", label: "Physician" },
     { id: "patient_id", label: "Patient ID" },
   ];
-  const [patientFields, setPatientFields] = useState(saved.patientFields || ["name", "age_sex", "dob", "date_time", "ward", "physician"]);
+  const [patientFields, setPatientFields] = useState(saved.patientFields || ["name", "age_sex", "dob", "date_time", ...(isHospital ? ["ward"] : []), "physician"]);
 
-  // Signatures Array (top labels removed & distributed X values calculated 1:1)
+  // Signatures Array
   const sanitizeSigs = (sigList) => {
     const list = Array.isArray(sigList) && sigList.length > 0 ? sigList : DEFAULT_SIGS.lab;
     const N = list.length;
     return list.map((s, i) => {
       const calcX = Math.round(((i + 0.5) / N) * 100);
-      return { ...s, label: "", x: calcX };
+      return { ...s, label: "", x: calcX, y: s.y || 300 };
     });
   };
   const [sigs, setSigs] = useState(() => sanitizeSigs(saved.signatures || DEFAULT_SIGS.lab));
@@ -176,7 +179,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
   const [selSig, setSelSig] = useState(null);
   const floatFileRef = useRef(null);
 
-  // Accurate Undo / Redo History Stack with Refs
+  // History Stack
   const historyRef = useRef([]);
   const historyIdxRef = useRef(-1);
   const [history, setHistory] = useState([]);
@@ -272,7 +275,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
-  // Initial history snapshot
   useEffect(() => {
     if (historyRef.current.length === 0) {
       pushSnapshot();
@@ -295,8 +297,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
         if (drag.type === "block") {
           updateBlock(drag.id, { y: Math.max(0, Math.min(650, drag.origY + dy)) });
         } else if (drag.type === "sigGroup") {
-          // Move whole signature block together as one group
-          const newY = Math.max(200, Math.min(750, drag.origY + dy));
+          const newY = Math.max(100, Math.min(650, drag.origY + dy));
           updateBlock("signatures", { y: newY });
         } else if (drag.type === "img") {
           setFloatImages((p) => p.map((i) => (i.id === drag.id ? { ...i, x: Math.max(0, drag.origX + dx), y: Math.max(0, drag.origY + dy) } : i)));
@@ -372,14 +373,11 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
 
     updated.lab[tplKey] = tplData;
 
-    // When saving the Master Template, propagate base layout settings to ALL individual section templates
     if (tplKey === "_master") {
       SECTIONS.forEach((sec) => {
         const secId = sec.id;
         const secLabel = sec.label;
         const existingSec = updated.lab[secId] || {};
-
-        // Preserve section color if customized, else use master color
         const secColor = existingSec.sectionColor || sectionColor;
         const secTitle = `${secLabel.toUpperCase()} REPORT`;
 
@@ -404,7 +402,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
     setClinicName(""); setDeptNameOvr("Laboratory Department"); setAddressOvr(""); setPhoneOvr("");
     setShowAddress(true); setShowPhone(true); setReportTitleVal(sLabel.toUpperCase() + " REPORT");
     setSectionColor(defaultColor); setSigs(freshSigs);
-    setPatientFields(["name", "age_sex", "dob", "date_time", "ward", "physician"]);
+    setPatientFields(["name", "age_sex", "dob", "date_time", ...(isHospital ? ["ward"] : []), "physician"]);
     setFloatImages([]); setFloatTexts([]); setSelBlock(null); setSelImg(null); setSelTxt(null); setSelSig(null);
     pushSnapshot({
       sectionColor: defaultColor,
@@ -416,7 +414,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
       showAddress: true,
       showPhone: true,
       reportTitleVal: sLabel.toUpperCase() + " REPORT",
-      patientFields: ["name", "age_sex", "dob", "date_time", "ward", "physician"],
+      patientFields: ["name", "age_sex", "dob", "date_time", ...(isHospital ? ["ward"] : []), "physician"],
       sigs: freshSigs,
       floatImages: [],
       floatTexts: []
@@ -477,7 +475,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
           )}
         </div>
 
-        {/* Table Row Spacing Control Slider */}
         {isResultsTable && (
           <div style={{ marginTop: 8, display: "flex", flexDirection: "column", gap: 3 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: 10, color: C.muted, fontWeight: 600 }}>
@@ -557,7 +554,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
         <div style={{ flex: 1, display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{ fontWeight: 800, fontSize: 15, color: C.text }}>{sLabel} — Template Editor</div>
           
-          {/* Precise Undo / Redo Controls */}
           <div style={{ display: "flex", gap: 4 }}>
             <button
               onClick={handleUndo}
@@ -579,7 +575,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
         </div>
 
         <button onClick={reset} style={{ padding: "5px 12px", border: `1px solid ${C.border}`, background: "#fff", borderRadius: 6, color: C.muted, fontWeight: 600, fontSize: 11, cursor: "pointer" }}>
-          Reset
+          Reset Defaults
         </button>
         <button onClick={save} style={{ padding: "5px 16px", background: sectionColor, border: "none", borderRadius: 6, color: "#fff", fontWeight: 700, fontSize: 12, cursor: "pointer" }}>
           {flash ? "✓ Saved" : "Save Template"}
@@ -646,7 +642,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               </button>
             </div>
 
-            {/* Custom Text Settings */}
             {floatTexts.map((ft) => (
               <div key={ft.id} onClick={() => { setSelTxt(ft.id); setSelImg(null); setSelBlock(null); setSelSig(null); }} style={{ padding: 6, background: selTxt === ft.id ? C.accentLight : C.surface, borderRadius: 6, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", gap: 4, alignItems: "center" }}>
@@ -685,7 +680,6 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               </div>
             ))}
 
-            {/* Custom Image Settings */}
             {floatImages.map((img) => (
               <div key={img.id} onClick={() => { setSelImg(img.id); setSelTxt(null); setSelBlock(null); setSelSig(null); }} style={{ padding: 6, background: selImg === img.id ? "#f5f3ff" : C.surface, borderRadius: 6, border: `1px solid ${C.border}`, display: "flex", flexDirection: "column", gap: 4 }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -714,7 +708,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
             <BlockSettings bKey="signatures" label="Grouped Signatures Block" block={blocks.signatures} />
           </div>
 
-          {/* Signatories List Controls (Grouped, top labels removed) */}
+          {/* Signatories List Controls */}
           <div style={{ background: C.card, borderRadius: 10, border: `1px solid ${C.border}`, padding: 12 }}>
             <div style={{ fontWeight: 700, fontSize: 12, color: C.text, marginBottom: 6 }}>Signatories in Block ({sigs.length})</div>
             {sigs.map((s, i) => {
@@ -747,7 +741,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               );
             })}
             <button onClick={() => {
-              const updated = sanitizeSigs([...sigs, { id: "sig_" + uid(), label: "", role: "Validator / QC", field: "validatedBy", showLic: true, y: 520, fontSize: 8 }]);
+              const updated = sanitizeSigs([...sigs, { id: "sig_" + uid(), label: "", role: "Validator / QC", field: "validatedBy", showLic: true, y: 300, fontSize: 8 }]);
               setSigs(updated);
               pushSnapshot({ ...getSnapshot(), sigs: updated });
             }} style={{ fontSize: 11, color: C.accent, background: C.accentLight, border: `1px dashed ${C.accentMid}`, borderRadius: 6, padding: "6px 0", cursor: "pointer", fontWeight: 700, width: "100%" }}>
@@ -819,7 +813,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               </div>
             </PBlock>
 
-            {/* 1:1 Patient Info Table Canvas Preview */}
+            {/* 1:1 Patient Info Table Canvas Preview (Adapts dynamically if Hospital vs Freestanding/RHU) */}
             <PBlock bKey="patientInfo">
               <div style={{ fontSize: blocks.patientInfo.fontSize || 10, color: blocks.patientInfo.color || "#000" }}>
                 <table style={{ width: "100%", borderCollapse: "collapse" }}>
@@ -830,18 +824,37 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
                       <td style={{ width: "18%", color: "#666" }}>Date & Time:</td>
                       <td style={{ width: "32%", fontWeight: 700 }}>Aug 12, 2026, 10:20 PM</td>
                     </tr>
-                    <tr>
-                      <td style={{ color: "#666" }}>Age / Sex:</td>
-                      <td style={{ fontWeight: 700 }}>34y / Male</td>
-                      <td style={{ color: "#666" }}>Ward / Room:</td>
-                      <td style={{ fontWeight: 700 }}>OP</td>
-                    </tr>
-                    <tr>
-                      <td style={{ color: "#666" }}>Date of Birth:</td>
-                      <td style={{ fontWeight: 700 }}>Mar 15, 1992</td>
-                      <td style={{ color: "#666" }}>Physician:</td>
-                      <td style={{ fontWeight: 700 }}>DR. ANA MARIE B. RAGAY</td>
-                    </tr>
+                    {isHospital ? (
+                      <>
+                        <tr>
+                          <td style={{ color: "#666" }}>Age / Sex:</td>
+                          <td style={{ fontWeight: 700 }}>34y / Male</td>
+                          <td style={{ color: "#666" }}>Ward / Room:</td>
+                          <td style={{ fontWeight: 700 }}>OP</td>
+                        </tr>
+                        <tr>
+                          <td style={{ color: "#666" }}>Date of Birth:</td>
+                          <td style={{ fontWeight: 700 }}>Mar 15, 1992</td>
+                          <td style={{ color: "#666" }}>Physician:</td>
+                          <td style={{ fontWeight: 700 }}>DR. ANA MARIE B. RAGAY</td>
+                        </tr>
+                      </>
+                    ) : (
+                      <>
+                        <tr>
+                          <td style={{ color: "#666" }}>Age / Sex:</td>
+                          <td style={{ fontWeight: 700 }}>34y / Male</td>
+                          <td style={{ color: "#666" }}>Physician:</td>
+                          <td style={{ fontWeight: 700 }}>DR. ANA MARIE B. RAGAY</td>
+                        </tr>
+                        <tr>
+                          <td style={{ color: "#666" }}>Date of Birth:</td>
+                          <td style={{ fontWeight: 700 }}>Mar 15, 1992</td>
+                          <td></td>
+                          <td></td>
+                        </tr>
+                      </>
+                    )}
                   </tbody>
                 </table>
               </div>
@@ -880,7 +893,7 @@ function TemplateEditorModule({ sectionId, sectionLabel, hospital, onBack }) {
               </div>
             </PBlock>
 
-            {/* 1:1 UNIFIED GROUPED SIGNATURE BLOCK (Drags all signatories together as 1 group with uniform font size) */}
+            {/* 1:1 UNIFIED GROUPED SIGNATURE BLOCK (Positioned above 412px half-page fold line) */}
             <div
               onMouseDown={(e) => {
                 if (e.target.dataset?.noDrag) return;

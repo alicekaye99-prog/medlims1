@@ -1,4 +1,4 @@
-﻿import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect } from "react";
 import { C, Btn, inp, Field, Card, CardHead, fmtDate, calcAge, getFlag } from "../../utils/helpers.jsx";
 import { SECTIONS } from "../../constants/data.js";
 import { Icon } from "../common/Icons.jsx";
@@ -7,6 +7,7 @@ export function ReportsView({
   results = [],
   patients = [],
   staff = [],
+  hospital = {},
   onPrint,
   onBatchPrint,
   onDelete,
@@ -19,6 +20,9 @@ export function ReportsView({
   const [sortBy, setSortBy] = useState("date_desc");
   const [resultPage, setResultPage] = useState(1);
   const RESULTS_PER_PAGE = 50;
+
+  // Check facility classification
+  const isHospital = (hospital?.facilityType || "Hospital") === "Hospital";
 
   const [sel, setSel] = useState(null);
   const [editMode, setEditMode] = useState(false);
@@ -89,6 +93,16 @@ export function ReportsView({
   const handlePrintClick = (record) => {
     if (!record) return;
 
+    if (!record.physician || !record.physician.trim()) {
+      const msg = "Requesting Physician is required before printing this report. Please edit the record to assign a Physician.";
+      if (onShowDialog) {
+        onShowDialog({ title: "Physician Required", message: msg });
+      } else {
+        alert(msg);
+      }
+      return;
+    }
+
     if (!record.pathologist || !record.pathologist.trim()) {
       const msg = "Pathologist is required before printing this report. Please edit the record to assign a Pathologist.";
       if (onShowDialog) {
@@ -115,6 +129,16 @@ export function ReportsView({
   const saveEdit = () => {
     if (!sel) return;
 
+    if (!editPhysician || !editPhysician.trim()) {
+      const msg = "Requesting Physician is required. Please select or enter the Physician before saving.";
+      if (onShowDialog) {
+        onShowDialog({ title: "Physician Required", message: msg });
+      } else {
+        alert(msg);
+      }
+      return;
+    }
+
     if (!editPathologist || !editPathologist.trim()) {
       const msg = "Pathologist is required. Please select or enter the Pathologist before saving.";
       if (onShowDialog) {
@@ -135,13 +159,12 @@ export function ReportsView({
       return;
     }
 
-    // Exempt sections from automatic flagging
     const isExemptSection = sel.section === "urinalysis" || sel.section === "fecalysis";
 
     const updated = {
       ...sel,
-      ward: editWard.trim(),
-      physician: editPhysician,
+      ward: isHospital ? editWard.trim() : "",
+      physician: editPhysician.trim(),
       remarks: editRemark,
       remark: editRemark,
       medtech: editMedtech,
@@ -242,9 +265,9 @@ export function ReportsView({
       return;
     }
 
-    const missingStaff = toBatch.find((r) => !r.pathologist || !r.pathologist.trim() || !r.medtech || !r.medtech.trim());
+    const missingStaff = toBatch.find((r) => !r.physician || !r.physician.trim() || !r.pathologist || !r.pathologist.trim() || !r.medtech || !r.medtech.trim());
     if (missingStaff) {
-      const msg = `Record ${missingStaff.resultNo} is missing Pathologist or Performed By. Please assign required staff before batch printing.`;
+      const msg = `Record ${missingStaff.resultNo} is missing Physician, Pathologist, or Performed By. Please assign required staff before batch printing.`;
       if (onShowDialog) {
         onShowDialog({ title: "Staff Required for Batch", message: msg });
       } else {
@@ -504,27 +527,29 @@ export function ReportsView({
                   }
                 />
 
-                <div style={{ padding: 16, display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, background: C.surface, borderBottom: `1px solid ${C.border}` }}>
+                <div style={{ padding: 16, display: "grid", gridTemplateColumns: isHospital ? "1fr 1fr 1fr" : "1.2fr 1fr", gap: 12, background: C.surface, borderBottom: `1px solid ${C.border}` }}>
                   <div>
                     <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PATIENT</div>
                     <div style={{ fontSize: 13, fontWeight: 600, color: C.text }}>{getP(sel.patientId)?.name || sel.patientName || "Unknown"}</div>
                   </div>
 
-                  <div>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>WARD / ROOM</div>
-                    {editMode ? (
-                      <input value={editWard} onChange={(e) => setEditWard(e.target.value)} style={inp({ width: "100%", height: 28 })} />
-                    ) : (
-                      <div style={{ fontSize: 13, color: C.text }}>{sel.ward || "—"}</div>
-                    )}
-                  </div>
+                  {isHospital && (
+                    <div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>WARD / ROOM</div>
+                      {editMode ? (
+                        <input value={editWard} onChange={(e) => setEditWard(e.target.value)} style={inp({ width: "100%", height: 28 })} />
+                      ) : (
+                        <div style={{ fontSize: 13, color: C.text }}>{sel.ward || "—"}</div>
+                      )}
+                    </div>
+                  )}
 
                   <div>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PHYSICIAN</div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PHYSICIAN *</div>
                     {editMode ? (
-                      <input value={editPhysician} onChange={(e) => setEditPhysician(e.target.value)} style={inp({ width: "100%", height: 28 })} />
+                      <input value={editPhysician} onChange={(e) => setEditPhysician(e.target.value)} style={inp({ width: "100%", height: 28, borderColor: !editPhysician ? "#fca5a5" : C.border, fontWeight: 600 })} placeholder="Doctor / Physician..." required />
                     ) : (
-                      <div style={{ fontSize: 13, color: C.text }}>{sel.physician || "—"}</div>
+                      <div style={{ fontSize: 13, color: C.text, fontWeight: 600 }}>{sel.physician || "—"}</div>
                     )}
                   </div>
                 </div>
@@ -604,9 +629,9 @@ export function ReportsView({
 
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12, marginTop: 4 }}>
                     <div>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PERFORMED BY</div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PERFORMED BY *</div>
                       {editMode ? (
-                        <input value={editMedtech} onChange={(e) => setEditMedtech(e.target.value)} style={inp({ width: "100%", height: 28 })} />
+                        <input value={editMedtech} onChange={(e) => setEditMedtech(e.target.value)} style={inp({ width: "100%", height: 28, borderColor: !editMedtech ? "#fca5a5" : C.border })} required />
                       ) : (
                         <div style={{ fontSize: 12, color: C.text }}>{sel.medtech || "—"}</div>
                       )}
@@ -622,9 +647,9 @@ export function ReportsView({
                     </div>
 
                     <div>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PATHOLOGIST</div>
+                      <div style={{ fontSize: 10.5, fontWeight: 700, color: C.muted }}>PATHOLOGIST *</div>
                       {editMode ? (
-                        <input value={editPathologist} onChange={(e) => setEditPathologist(e.target.value)} style={inp({ width: "100%", height: 28 })} />
+                        <input value={editPathologist} onChange={(e) => setEditPathologist(e.target.value)} style={inp({ width: "100%", height: 28, borderColor: !editPathologist ? "#fca5a5" : C.border })} required />
                       ) : (
                         <div style={{ fontSize: 12, color: C.text }}>{sel.pathologist || "—"}</div>
                       )}

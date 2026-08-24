@@ -3,6 +3,7 @@ import { dbLoad, dbLoadChunked, uid } from './helpers.jsx';
 
 export const db = new Dexie('MedLIMS_IndexedDB');
 
+// Version 2 Baseline
 db.version(2).stores({
   patients: 'id, pid, mrn, name, dob, phone, createdAt',
   results: 'id, resultNo, patientId, section, date, printed, createdAt',
@@ -11,6 +12,11 @@ db.version(2).stores({
   accounts: 'id, username, role',
   barcodes: 'serial, patientId, createdAt',
   drafts: 'id, patientId, section, updatedAt'
+});
+
+// Version 3: High-Performance Indices for Physician Lookups, Dates, and Compound Ranges
+db.version(3).stores({
+  results: 'id, resultNo, patientId, section, date, physician, [physician+date], printed, createdAt'
 });
 
 function sanitizeList(arr, keyField = 'id') {
@@ -178,7 +184,26 @@ export async function dbGetDrafts() {
   }
 }
 
-// Persistent License Storage across app updates & reinstalls
+// Optimized Indexed Queries for Physician and Date Range Lookups
+export async function dbGetResultsByPhysician(physicianName) {
+  try {
+    if (!physicianName) return [];
+    return await db.results.where('physician').equalsIgnoreCase(physicianName.trim()).toArray();
+  } catch (e) {
+    console.warn("Dexie physician query fallback:", e);
+    return [];
+  }
+}
+
+export async function dbGetResultsByDateRange(startDate, endDate) {
+  try {
+    return await db.results.where('date').between(startDate, endDate, true, true).toArray();
+  } catch (e) {
+    console.warn("Dexie date range query fallback:", e);
+    return [];
+  }
+}
+
 export async function dbSaveLicense(licObj) {
   try {
     if (licObj) await db.config.put({ id: 'license', data: licObj });

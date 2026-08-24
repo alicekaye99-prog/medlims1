@@ -1,7 +1,8 @@
-﻿import React, { useState, useEffect, startTransition } from "react";
+import React, { useState, useEffect, startTransition } from "react";
 import { SECTIONS, DEFAULT_TESTS, loadLicense, saveLicense, verifyLicenseSig, licenseStatus, WEBHOOK_URL, getDeviceName, getDeviceId } from "./constants/data.js";
 import { C, Btn, toInputDate, uid, DialogModal } from "./utils/helpers.jsx";
 import {
+  db,
   initDatabase,
   dbSavePatients,
   dbSaveResults,
@@ -27,6 +28,7 @@ import { LabEntry } from "./components/views/LabEntry.jsx";
 import { SummaryView } from "./components/views/SummaryView.jsx";
 import { ReportsView } from "./components/views/ReportsView.jsx";
 import { PatientsView } from "./components/views/PatientsView.jsx";
+import { PhysiciansView } from "./components/views/PhysiciansView.jsx";
 import { PersonnelView } from "./components/views/PersonnelView.jsx";
 import { ParametersView } from "./components/views/ParametersView.jsx";
 import { HospitalView } from "./components/views/HospitalView.jsx";
@@ -50,7 +52,6 @@ export default function App() {
       const sKey = lic.serialKey || "";
       const kHash = lic.keyHash || "";
 
-      // Extract facility name from storage or config
       let facilityName = customHospitalName;
       if (!facilityName) {
         try {
@@ -59,7 +60,7 @@ export default function App() {
         } catch (e) {}
       }
 
-      // 1. Direct POST sync to bind DeviceID, Computer Name & Facility Name
+      // 1. Direct POST sync to bind Workstation & Facility Name
       try {
         await fetch(WEBHOOK_URL, {
           method: "POST",
@@ -77,7 +78,7 @@ export default function App() {
         localStorage.removeItem("medlims_pending_sync");
       } catch (syncErr) {}
 
-      // 2. GET verification fallback with facility name
+      // 2. GET verification fallback
       const getUrl = `${WEBHOOK_URL}?action=verify&keyHash=${encodeURIComponent(kHash)}&serialKey=${encodeURIComponent(sKey)}&deviceId=${encodeURIComponent(devId)}&deviceName=${encodeURIComponent(devName || "")}&clientName=${encodeURIComponent(facilityName || "")}`;
       const controller = new AbortController();
       const timer = setTimeout(() => controller.abort(), 7000);
@@ -86,8 +87,6 @@ export default function App() {
       clearTimeout(timer);
 
       const json = await res.json();
-      console.log("[MedLIMS License Cloud] Workstation Sync Response:", json);
-
       if (json && !json.success) {
         if (json.status === "banned" || json.status === "device_mismatch" || json.status === "expired") {
           return json.status;
@@ -105,7 +104,7 @@ export default function App() {
       try {
         let savedLic = loadLicense();
 
-        // Restore license from IndexedDB if localStorage was cleared during app update
+        // Restore license from IndexedDB if localStorage was cleared
         if (!savedLic) {
           const dbLic = await dbGetLicense();
           if (dbLic) {
@@ -120,7 +119,6 @@ export default function App() {
           return;
         }
 
-        // Offline signature verification
         const isSigValid = await verifyLicenseSig(savedLic);
         if (!isSigValid) {
           const serialPattern = /^[A-Z0-9]{2,6}(-[A-Z0-9]{2,6}){3,5}$/i;
@@ -143,13 +141,11 @@ export default function App() {
           return;
         }
 
-        // Valid license: allow instant access offline
         setLicData(savedLic);
         setLicState("valid");
         setShowKeyEntry(false);
         dbSaveLicense(savedLic);
 
-        // Run auto-sync to bind computer name, device ID & facility name
         recheckSheet(savedLic).then((sheetStatus) => {
           if (["banned", "revoked", "disabled", "expired", "device_mismatch"].includes(sheetStatus)) {
             setLicState("expired");
@@ -172,7 +168,7 @@ export default function App() {
     checkSavedLicense();
   }, []);
 
-  // Periodic heartbeat every 15 minutes when online
+  // Periodic heartbeat every 15 minutes
   useEffect(() => {
     if (licState !== "valid" || !licData) return;
     const interval = setInterval(async () => {
@@ -223,7 +219,7 @@ function AppMain({ licData, onSyncCloud }) {
   const [drafts, setDrafts] = useState([]);
   const [preDraft, setPreDraft] = useState(null);
   const [tests, setTests] = useState(null);
-  const [hospital, setHospital] = useState({ name: "", address: "", phone: "", logoUri: "", showLogoInPDF: true, setupDone: false });
+  const [hospital, setHospital] = useState({ name: "", facilityType: "Hospital", address: "", phone: "", logoUri: "", showLogoInPDF: true, setupDone: false });
   const [accounts, setAccounts] = useState([]);
   const [currentUser, setCurrentUser] = useState(null);
   const [switchModal, setSwitchModal] = useState(false);
@@ -248,7 +244,7 @@ function AppMain({ licData, onSyncCloud }) {
   useEffect(() => {
     async function loadDexieData() {
       const defaultAccounts = [{ id: uid(), username: "admin", password: "admin123", role: "Admin", name: "Administrator", createdAt: toInputDate() }];
-      const defaultHospital = { name: "", address: "", phone: "", logoUri: "", showLogoInPDF: true, setupDone: false };
+      const defaultHospital = { name: "", facilityType: "Hospital", address: "", phone: "", logoUri: "", showLogoInPDF: true, setupDone: false };
 
       const data = await initDatabase(DEFAULT_TESTS, defaultAccounts, defaultHospital);
       setPatients(data.patients);
@@ -260,7 +256,6 @@ function AppMain({ licData, onSyncCloud }) {
       setDrafts(data.drafts || []);
       setLoaded(true);
 
-      // Auto sync facility name to cloud on load
       if (data.hospital && data.hospital.name && onSyncCloud) {
         onSyncCloud(data.hospital.name);
       }
@@ -382,15 +377,16 @@ function AppMain({ licData, onSyncCloud }) {
 
   const isAdmin = currentUser?.role === "Admin";
   const navItems = [
-    { id: "dashboard",   icon: "dashboard",  label: "Dashboard" },
-    { id: "patients",    icon: "patients",   label: "Patients" },
-    { id: "personnel",   icon: "personnel",  label: "Personnel" },
-    { id: "parameters",  icon: "parameters", label: "Parameters" },
-    { id: "templates",   icon: "templates",  label: "Templates" },
-    { id: "reports",     icon: "reports",    label: "Reports" },
-    { id: "summary",     icon: "summary",    label: "Summary" },
-    { id: "barcode",     icon: "barcode",    label: "Barcode" },
-    { id: "hospitalinfo",icon: "hospitalinfo", label: "Hospital Info" },
+    { id: "dashboard",    icon: "dashboard",    label: "Dashboard" },
+    { id: "patients",     icon: "patients",     label: "Patients" },
+    { id: "physicians",   icon: "physicians",   label: "Physicians" },
+    { id: "personnel",    icon: "personnel",    label: "Personnel" },
+    { id: "parameters",   icon: "parameters",   label: "Parameters" },
+    { id: "templates",    icon: "templates",    label: "Templates" },
+    { id: "reports",      icon: "reports",      label: "Reports" },
+    { id: "summary",      icon: "summary",      label: "Summary" },
+    { id: "barcode",      icon: "barcode",      label: "Barcode" },
+    { id: "hospitalinfo", icon: "hospitalinfo", label: "Laboratory Info" },
     ...(isAdmin ? [{ id: "accounts", icon: "accounts", label: "User Accounts" }] : []),
   ];
 
@@ -449,7 +445,7 @@ function AppMain({ licData, onSyncCloud }) {
             </button>
           </div>
 
-          {/* Custom Window Controls (Minimize, Maximize, Close) */}
+          {/* Custom Window Controls */}
           <div style={{ display: "flex", alignItems: "center", gap: 2, marginLeft: 8, borderLeft: "1px solid rgba(255,255,255,0.15)", paddingLeft: 8 }}>
             <button
               onClick={handleMinWindow}
@@ -562,8 +558,9 @@ function AppMain({ licData, onSyncCloud }) {
               onShowDialog={(dialogObj) => setActiveDialog(dialogObj)}
             />
           )}
-          {view === "reports" && <ReportsView results={results} patients={patients} staff={staff} onPrint={handleTriggerPrint} onBatchPrint={handleBatchPrint} onDelete={delResult} onEdit={editResult} onShowDialog={(d) => setActiveDialog(d)}/>}
+          {view === "reports" && <ReportsView results={results} patients={patients} staff={staff} hospital={hospital} onPrint={handleTriggerPrint} onBatchPrint={handleBatchPrint} onDelete={delResult} onEdit={editResult} onShowDialog={(d) => setActiveDialog(d)}/>}
           {view === "patients" && <PatientsView data={patients} onSave={sp} onShowDialog={(d) => setActiveDialog(d)}/>}
+          {view === "physicians" && <PhysiciansView results={results} patients={patients} staff={staff} hospital={hospital} onPrint={handleTriggerPrint} onBatchPrint={handleBatchPrint} onShowDialog={(d) => setActiveDialog(d)} db={db} />}
           {view === "personnel" && <PersonnelView data={staff} onSave={ss} onShowDialog={(d) => setActiveDialog(d)}/>}
           {view === "parameters" && <ParametersView tests={tests} onSave={st} onShowDialog={(d) => setActiveDialog(d)}/>}
           {view === "templates" && <TemplatesView sections={SECTIONS} hospital={hospital} onShowDialog={(d) => setActiveDialog(d)}/>}

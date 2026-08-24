@@ -1,4 +1,4 @@
-﻿import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import { C, Btn, inp, Field, Card, CardHead, uid, toInputDate, calcAge, fmtDate, getFlag } from "../../utils/helpers.jsx";
 import { Icon } from "../common/Icons.jsx";
 import { SECTIONS } from "../../constants/data.js";
@@ -10,7 +10,7 @@ export function LabEntry({
   patients = [],
   staff = [],
   results = [],
-  hospital,
+  hospital = {},
   onSave,
   onPrint,
   onSwitchSection,
@@ -25,6 +25,9 @@ export function LabEntry({
   const secGroups = Array.isArray(safeTests[section]) ? safeTests[section] : [];
   const safePatients = Array.isArray(patients) ? patients : [];
   const safeStaff = Array.isArray(staff) ? staff : [];
+
+  // Facility Classification: Only Hospital includes Ward / Room
+  const isHospital = (hospital?.facilityType || "Hospital") === "Hospital" && hospital?.facilityType !== "Freestanding" && hospital?.facilityType !== "RHU Lab";
 
   const [resetDone, setResetDone] = useState(false);
   const [patientId, setPatientId] = useState(() => preDraft?.patientId || prePatientId || "");
@@ -201,6 +204,16 @@ export function LabEntry({
   }, [secGroups, ticked, isFormBasedSection]);
 
   const validateStaff = () => {
+    if (!physician || !physician.trim()) {
+      const msg = "Requesting Physician is required. Please select or enter the Physician before proceeding.";
+      if (onShowDialog) {
+        onShowDialog({ title: "Physician Required", message: msg });
+      } else {
+        alert(msg);
+      }
+      return false;
+    }
+
     if (!pathologist || !pathologist.trim()) {
       const msg = "Pathologist is required. Please select or enter the Pathologist before proceeding.";
       if (onShowDialog) {
@@ -243,8 +256,8 @@ export function LabEntry({
       brands,
       countValues,
       remarks,
-      ward: ward.trim(),
-      physician,
+      ward: isHospital ? ward.trim() : "",
+      physician: physician.trim(),
       medtech,
       pathologist,
       validatedBy,
@@ -342,8 +355,8 @@ export function LabEntry({
       sectionLabel: secDef?.label || section,
       date: dtDate,
       time: fmt12(dtRaw),
-      ward: ward.trim(),
-      physician: physician || "",
+      ward: isHospital ? ward.trim() : "",
+      physician: physician.trim(),
       medtech: medtech || "",
       medtechLic: medtechStaff?.licenseNo || "",
       validatedBy: validatedBy || "",
@@ -741,27 +754,33 @@ export function LabEntry({
 
         <div style={{ background: "#f8fafc", border: `1px solid ${C.border}`, borderRadius: 10, padding: "8px 12px", display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
           <div style={{ fontSize: 10, fontWeight: 800, color: C.muted, textTransform: "uppercase", letterSpacing: "0.06em" }}>
-            Clinical Staff & Ward Metadata
+            Clinical Staff & Metadata
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "80px 1fr 1fr 1fr 1fr", gap: 6, alignItems: "center" }}>
-            <Field label="WARD / ROOM">
-              <input
-                type="text"
-                value={ward}
-                onChange={(e) => setWard(e.target.value)}
-                placeholder="Ward / Room"
-                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
-              />
-            </Field>
+          <div style={{ display: "grid", gridTemplateColumns: isHospital ? "80px 1.2fr 1fr 1fr 1fr" : "1.2fr 1fr 1fr 1fr", gap: 6, alignItems: "center" }}>
+            
+            {/* Render Ward / Room ONLY for Hospitals */}
+            {isHospital && (
+              <Field label="WARD / ROOM">
+                <input
+                  type="text"
+                  value={ward}
+                  onChange={(e) => setWard(e.target.value)}
+                  placeholder="Ward / Room"
+                  style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
+                />
+              </Field>
+            )}
 
-            <Field label="PHYSICIAN">
+            {/* Mandatory Requesting Physician */}
+            <Field label="PHYSICIAN *">
               <input
                 list="physician-list"
                 value={physician}
                 onChange={(e) => setPhysician(e.target.value)}
-                placeholder="Physician..."
-                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px" })}
+                placeholder="Doctor / Physician..."
+                style={inp({ width: "100%", height: 30, fontSize: 11, padding: "0 6px", borderColor: !physician ? "#fca5a5" : C.border, fontWeight: 600 })}
+                required
               />
               <datalist id="physician-list">
                 {safeStaff.filter((s) => s && (s.role === "Physician" || String(s.role || "").includes("Doctor"))).map((s) => (
@@ -770,6 +789,7 @@ export function LabEntry({
               </datalist>
             </Field>
 
+            {/* Mandatory Pathologist */}
             <Field label="PATHOLOGIST *">
               <input
                 list="pathologist-list"
@@ -786,6 +806,7 @@ export function LabEntry({
               </datalist>
             </Field>
 
+            {/* Mandatory Medical Technologist */}
             <Field label="PERFORMED BY *">
               <input
                 list="medtech-list"
